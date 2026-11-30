@@ -124,7 +124,7 @@ tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
         "Model 2: Logistic Regression",
         "Model 3: KNN",
         "Model 4: Hierarchical Clustering",
-        "Conclusions and A/B Testing",
+        "Conclusions",
     ]
 )
 
@@ -359,6 +359,7 @@ with tab1:
             plot_bgcolor="white",
             font_color="#253247",
             height=400,
+            autosize=False,
             margin=dict(l=40, r=20, t=60, b=40)
         )
 
@@ -374,23 +375,48 @@ with tab1:
 
     with top_right:
 
-        st.markdown("#### Variable Distributions")
+        st.subheader("Variable Distributions")
 
-        selected_var = st.selectbox(
-            "Choose a Numeric Variable",
-            numeric_vars
+        distribution_options = {
+            "Bedtime Screen Time": "bedtime_screen_time_minutes",
+            "Sleep Duration": "sleep_hours_per_night",
+            "Sleep Latency": "sleep_latency_minutes",
+            "Sleep Quality Score": "sleep_quality_score",
+            "Doomscroller Status": "doomscroller",
+            "Sleep Quality Category": "sleep_quality_category"
+        }
+
+        selected_distribution = st.selectbox(
+            "Choose a Variable",
+            list(distribution_options.keys())
         )
 
-        fig_hist = px.histogram(
-            df,
-            x=selected_var,
-            nbins=30,
-            title=f"Distribution of {selected_var}",
-            labels={
-                selected_var:
-                    selected_var.replace("_", " ").title()
-            }
-        )
+        selected_var = distribution_options[selected_distribution]
+
+        # Categorical variables
+        if selected_var in ["doomscroller", "sleep_quality_category"]:
+
+            fig_hist = px.histogram(
+                df,
+                x=selected_var,
+                title=f"Distribution of {selected_distribution}",
+                labels={
+                    selected_var: selected_distribution
+                }
+            )
+
+        # Numerical variables
+        else:
+
+            fig_hist = px.histogram(
+                df,
+                x=selected_var,
+                nbins=30,
+                title=f"Distribution of {selected_distribution}",
+                labels={
+                    selected_var: selected_distribution
+                }
+            )
 
         fig_hist.update_layout(
             template="plotly_white",
@@ -398,7 +424,9 @@ with tab1:
             plot_bgcolor="white",
             font_color="#253247",
             height=400,
-            margin=dict(l=40, r=20, t=60, b=40)
+            autosize=False,
+            margin=dict(l=40, r=20, t=60, b=40),
+            yaxis_title="Number of Respondents"
         )
 
         st.plotly_chart(

@@ -148,7 +148,7 @@ def get_bootstrap_results(path):
     )
 
 
-# Variables measured as 0/1, shown as percentages in the A/B tab
+# Variables measured as 0/1, shown as percentages in the bootstrap comparison
 SHARE_VARS = set(models.BINARIES) | {"poor_sleep", "good_sleep"}
 
 RESULT_COLORS = {
@@ -1442,7 +1442,7 @@ with tab5:
 
 
 # ==================================================
-# TAB 6: CONCLUSIONS AND CLUSTER A/B TESTING
+# TAB 6: CONCLUSIONS AND BOOTSTRAP CLUSTER COMPARISON
 # ==================================================
 
 with tab6:
@@ -1450,7 +1450,7 @@ with tab6:
     st.header("Conclusions")
 
     sub_findings, sub_ab = st.tabs(
-        ["Key Findings", "Cluster A/B Testing"]
+        ["Key Findings", "Bootstrap Cluster Comparison"]
     )
 
     # ------------------------------------------
@@ -1464,7 +1464,7 @@ with tab6:
         )
 
     # ------------------------------------------
-    # CLUSTER A/B TESTING (BOOTSTRAP)
+    # BOOTSTRAP CLUSTER COMPARISON
     # ------------------------------------------
 
     with sub_ab:
@@ -1477,13 +1477,18 @@ with tab6:
         st.write(
             "The hierarchical clustering split people into two groups: "
             f"**Cluster 1** (n = {n_1}, mostly non-doomscrollers) and "
-            f"**Cluster 2** (n = {n_2}, mostly doomscrollers). Treating "
-            "them like the A and B groups of an experiment, we "
+            f"**Cluster 2** (n = {n_2}, mostly doomscrollers). We "
             f"**bootstrap** each group {boot['n_boot']:,} times "
             "(resampling people with replacement) to get a confidence "
             "interval for the difference in means on every variable. "
             "If the interval doesn't include zero, the difference is "
             "statistically significant."
+        )
+
+        st.caption(
+            "This works like an A/B test, but the groups come from the "
+            "clustering rather than random assignment, so the differences "
+            "are associations, not causal effects."
         )
 
         adjust = st.toggle(

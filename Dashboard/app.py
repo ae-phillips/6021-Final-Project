@@ -46,30 +46,41 @@ st.set_page_config(
     layout="wide"
 )
 
-# Course header
-st.markdown(
-    """
-    <div style="
-        background-color: #FFFFFF;
-        color: #253247;
-        font-family: Georgia, serif;
-        font-size: 13px;
-        line-height: 1.7;
-        padding: 15px 20px;
-        border-radius: 8px;
-        margin-bottom: 25px;
-    ">
-        <strong style="color: #253247;">DS 6021</strong>
-        / Introduction to Predictive Modeling<br>
-        University of Virginia<br>
-        MS in Data Science<br>
-        <strong>Group Members:</strong>
-        Jacob Ellis, Maddie Smith, Jack Brennan, Anna Phillips,
-        & Hannah Dykens
-    </div>
-    """,
-    unsafe_allow_html=True,
+# ==========================================
+# COURSE HEADER
+# ==========================================
+
+header_html = (
+    '<div style="font-family: Georgia, serif; margin-bottom: 12px;">'
+
+    # First row: Course information
+    '<div style="color: #83B9E8; font-size: 13px; font-weight: 600;">'
+    'DS 6021 / Introduction to Predictive Modeling'
+    '</div>'
+
+    # Second row: University (left) and group members (right)
+    '<div style="display: flex; justify-content: space-between; '
+    'align-items: baseline; flex-wrap: wrap; gap: 8px; '
+    'margin-top: 4px; margin-bottom: 4px;">'
+
+    '<div style="color: #D5DEEA; font-size: 12px;">'
+    'University of Virginia · MS in Data Science'
+    '</div>'
+
+    '<div style="color: #AEBED2; font-size: 11px; text-align: right;">'
+    'Jacob Ellis · Maddie Smith · Jack Brennan · '
+    'Anna Phillips · Hannah Dykens'
+    '</div>'
+
+    '</div>'
+
+    # Divider directly below
+    '<div style="border-bottom: 1px solid #425470;"></div>'
+
+    '</div>'
 )
+
+st.markdown(header_html, unsafe_allow_html=True)
 
 st.title("🌙 Screen Time & Sleep")
 
@@ -129,7 +140,7 @@ with tab1:
 
 
     st.write(
-        "This dataset contains synthetic observations related "
+        "This [Kaggle dataset](https://www.kaggle.com/datasets/harpartapsingh13/sleep-and-doomscrolling-habits-dataset/data) contains synthetic observations related "
         "to screen-time habits, doomscrolling, and sleep patterns."
     )
 
@@ -142,7 +153,7 @@ with tab1:
     # ==========================================
 
     metrics_html = (
-        '<div style="background-color: white; color: #101D35; '
+        '<div style="background-color: #F1F5F9; color: #101D35; '
         'padding: 10px; border-radius: 10px; '
         'display: flex; justify-content: space-around; '
         'align-items: center; margin-bottom: 20px;">'
@@ -306,7 +317,7 @@ with tab1:
 
     with top_left:
 
-        st.subheader("Screen Time vs. Sleep Outcomes")
+        st.markdown("#### Screen Time vs. Sleep Outcomes")
 
         scatter_options = {
             "Screen Time vs. Sleep Duration":
@@ -363,7 +374,7 @@ with tab1:
 
     with top_right:
 
-        st.subheader("Variable Distributions")
+        st.markdown("#### Variable Distributions")
 
         selected_var = st.selectbox(
             "Choose a Numeric Variable",
@@ -411,7 +422,7 @@ with tab1:
 
     with bottom_left:
 
-        st.subheader("Correlation Heatmap")
+        st.markdown("#### Correlation Heatmap")
 
         st.caption(
             "Pearson correlations between numerical variables."
@@ -451,7 +462,7 @@ with tab1:
 
     with bottom_right:
 
-        st.subheader("Sleep Outcomes by Doomscroller Status")
+        st.markdown("#### Sleep Outcomes by Doomscroller Status")
 
         kde_options = {
             "Sleep Latency": "sleep_latency_minutes",

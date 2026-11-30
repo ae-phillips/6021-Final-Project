@@ -4,6 +4,7 @@ Each function reproduces the final model from one of the project
 notebooks, using the same data, features, settings and random seeds,
 and returns plain results (numbers and tables) for app.py to plot.
 
+- run_linear():     02_Models_No_Regularization/Sleep_LR_V1_lasso.ipynb
 - run_knn():        06_Clustering/knn.ipynb
 - run_clustering(): 06_Clustering/hierarchical_clustering.ipynb
 """
@@ -12,10 +13,20 @@ import numpy as np
 import pandas as pd
 from scipy.cluster.hierarchy import cut_tree, dendrogram, fcluster, linkage
 from scipy.spatial.distance import pdist, squareform
+from sklearn.base import clone
 from sklearn.compose import ColumnTransformer
 from sklearn.dummy import DummyClassifier
 from sklearn.impute import SimpleImputer
-from sklearn.metrics import accuracy_score, confusion_matrix, recall_score, silhouette_score
+from sklearn.linear_model import LassoCV, LinearRegression, lasso_path
+from sklearn.metrics import (
+    accuracy_score,
+    confusion_matrix,
+    mean_absolute_error,
+    mean_squared_error,
+    r2_score,
+    recall_score,
+    silhouette_score,
+)
 from sklearn.model_selection import GridSearchCV, StratifiedKFold, train_test_split
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import Pipeline
@@ -33,6 +44,106 @@ CATEGORICALS = [
 OUTCOMES = ["sleep_quality_category", "sleep_quality_score", "weekly_sleep_debt_hours"]
 
 QUALITY_ORDER = ["Poor", "Fair", "Good"]
+
+BINARIES = [
+    "uses_night_mode",
+    "keeps_phone_in_bedroom",
+    "consumes_negative_news_content",
+    "uses_sleep_tracking_app",
+    "doomscroller",
+]
+
+
+def pretty_feature(name):
+    """Turn a pipeline feature name into a readable label.
+
+    'num__bedtime_screen_time_minutes' -> 'Bedtime Screen Time Minutes'
+    'cat__country_region_India'        -> 'Country Region: India'
+    """
+    name = name.split("__", 1)[-1]
+    for cat in CATEGORICALS:
+        if name.startswith(cat + "_"):
+            level = name[len(cat) + 1:]
+            return f"{cat.replace('_', ' ').title()}: {level}"
+    return name.replace("_", " ").title()
+
+
+# ==================================================
+# LINEAR REGRESSION (NO REGULARIZATION AND LASSO)
+# ==================================================
+
+def _regression_metrics(y_true, y_pred):
+    return {
+        "r2": r2_score(y_true, y_pred),
+        "rmse": np.sqrt(mean_squared_error(y_true, y_pred)),
+        "mae": mean_absolute_error(y_true, y_pred),
+    }
+
+
+def run_linear(sleep):
+    """Predict sleep_hours_per_night with plain and Lasso linear regression."""
+    data = sleep.drop(columns=["weekly_sleep_debt_hours", "sleep_quality_score",
+                               "daytime_fatigue_score", "sleep_quality_category"])
+
+    y = data["sleep_hours_per_night"]
+    X = data.drop(columns="sleep_hours_per_night")
+
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=0.2, random_state=12)
+
+    numerics = [c for c in X.columns if c not in CATEGORICALS + BINARIES]
+
+    preprocessor = ColumnTransformer([
+        ("num", Pipeline([("impute", SimpleImputer(strategy="median")),
+                          ("scale", StandardScaler())]), numerics),
+        ("bin", "passthrough", BINARIES),
+        ("cat", OneHotEncoder(drop="first", handle_unknown="warn",
+                              sparse_output=False), CATEGORICALS),
+    ])
+
+    results = {"n_train": len(X_train), "n_test": len(X_test)}
+
+    for key, regressor in [("ols", LinearRegression()),
+                           ("lasso", LassoCV(cv=5, random_state=12))]:
+        model = Pipeline([("transformers", clone(preprocessor)),
+                          ("regressor", regressor)])
+        model.fit(X_train, y_train)
+
+        y_test_pred = model.predict(X_test)
+        names = model["transformers"].get_feature_names_out()
+
+        results[key] = {
+            "train": _regression_metrics(y_train, model.predict(X_train)),
+            "test": _regression_metrics(y_test, y_test_pred),
+            "predictions": pd.DataFrame({"actual": y_test.to_numpy(),
+                                         "predicted": y_test_pred}),
+            "coefs": pd.DataFrame({
+                "feature": [pretty_feature(n) for n in names],
+                "coef": model["regressor"].coef_,
+            }),
+            "n_features": len(names),
+        }
+
+        if key == "lasso":
+            lasso = model["regressor"]
+            results[key]["alpha"] = lasso.alpha_
+            results[key]["n_kept"] = int(np.sum(lasso.coef_ != 0))
+            results[key]["cv_curve"] = pd.DataFrame({
+                "alpha": lasso.alphas_,
+                "mse_mean": lasso.mse_path_.mean(axis=1),
+                "mse_std": lasso.mse_path_.std(axis=1),
+            })
+
+            # Coefficient paths: how each coefficient shrinks as alpha grows
+            Xt = model["transformers"].transform(X_train)
+            Xt_c = Xt - Xt.mean(axis=0)
+            y_c = y_train - y_train.mean()
+            alphas, paths, _ = lasso_path(Xt_c, y_c, alphas=lasso.alphas_)
+            results[key]["paths"] = pd.DataFrame(
+                paths.T, columns=[pretty_feature(n) for n in names]
+            ).assign(alpha=alphas)
+
+    return results
 
 
 # ==================================================

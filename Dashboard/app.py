@@ -422,21 +422,50 @@ with tab1:
 
     with bottom_left:
 
-        st.markdown("#### Correlation Heatmap")
+        st.subheader("Correlation Heatmap")
 
-        st.caption(
-            "Pearson correlations between numerical variables."
+        show_top8 = st.toggle(
+            "Show Top 10 Correlated Variables",
+            value=False
         )
 
+        # Calculate correlations using all numeric variables
         corr = df[numeric_vars].corr()
 
+        if show_top8:
+
+            # Find the 10 variables most strongly correlated
+            # with sleep_quality_score (excluding itself)
+            top10 = (
+                corr["sleep_quality_score"]
+                .drop("sleep_quality_score")
+                .abs()
+                .sort_values(ascending=False)
+                .head(10)
+                .index
+                .tolist()
+            )
+
+            # Include sleep quality score as the reference variable
+            selected_vars = ["sleep_quality_score"] + top10
+
+            # Create smaller correlation matrix
+            corr_display = corr.loc[selected_vars, selected_vars]
+
+            heatmap_title = "Top 10 Correlates of Sleep Quality"
+
+        else:
+
+            corr_display = corr
+            heatmap_title = "Correlation Heatmap: All Variables"
+
         fig_corr = px.imshow(
-            corr,
+            corr_display,
             color_continuous_scale="RdBu_r",
             zmin=-1,
             zmax=1,
             aspect="auto",
-            title="Correlation Heatmap"
+            title=heatmap_title
         )
 
         fig_corr.update_layout(

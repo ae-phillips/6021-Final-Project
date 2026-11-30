@@ -141,6 +141,79 @@ def get_linear_results(path):
     return models.run_linear(pd.read_csv(path))
 
 
+@st.cache_resource(show_spinner=False)
+def get_bootstrap_results(path):
+    return models.run_cluster_bootstrap(
+        get_clustering_results(path), pd.read_csv(path)
+    )
+
+
+# Variables measured as 0/1, shown as percentages in the A/B tab
+SHARE_VARS = set(models.BINARIES) | {"poor_sleep", "good_sleep"}
+
+RESULT_COLORS = {
+    "Higher in Cluster 2": "#4477AA",
+    "Higher in Cluster 1": "#EE8866",
+    "Not significant": "#94A3B8",
+}
+
+
+def fmt_value(value, variable):
+    """Format a mean or difference: percentage points for 0/1 variables."""
+    if variable in SHARE_VARS:
+        return f"{value * 100:.1f}%"
+    return f"{value:.2f}"
+
+
+def forest_chart(rows, title, height):
+    """Dot-and-whisker plot of standardized differences with their CIs."""
+    rows = rows.sort_values("std_diff")
+    fig = go.Figure()
+
+    for result, color in RESULT_COLORS.items():
+        part = rows[rows["result"] == result]
+        if part.empty:
+            continue
+        hover = [
+            f"<b>{r.label}</b><br>"
+            f"Cluster 1: {fmt_value(r.mean_1, r.variable)}<br>"
+            f"Cluster 2: {fmt_value(r.mean_2, r.variable)}<br>"
+            f"Difference: {fmt_value(r.diff, r.variable)}<br>"
+            f"CI: {fmt_value(r.lo, r.variable)} to {fmt_value(r.hi, r.variable)}"
+            for r in part.itertuples()
+        ]
+        fig.add_trace(go.Scatter(
+            x=part["std_diff"],
+            y=part["label"],
+            mode="markers",
+            name=result,
+            marker=dict(color=color, size=11),
+            error_x=dict(
+                type="data",
+                symmetric=False,
+                array=part["std_hi"] - part["std_diff"],
+                arrayminus=part["std_diff"] - part["std_lo"],
+                color=color,
+                thickness=2.5,
+                width=0
+            ),
+            hovertext=hover,
+            hoverinfo="text"
+        ))
+
+    fig.add_vline(x=0, line_color="#253247", line_width=1)
+    fig.update_yaxes(categoryorder="array", categoryarray=rows["label"].tolist())
+    fig.update_layout(
+        **{k: v for k, v in CHART_LAYOUT.items() if k != "margin"},
+        height=height,
+        title=title,
+        xaxis_title="Difference (standard deviations)",
+        margin=dict(l=40, r=20, t=90, b=40),
+        legend=dict(orientation="h", x=0, y=1.0, yanchor="bottom")
+    )
+    return fig
+
+
 # Shared look for the model tab charts
 CHART_LAYOUT = dict(
     template="plotly_white",
@@ -1369,14 +1442,253 @@ with tab5:
 
 
 # ==================================================
-# TAB 6: CONCLUSIONS AND AB-TESTING
+# TAB 6: CONCLUSIONS AND CLUSTER A/B TESTING
 # ==================================================
 
 with tab6:
 
-    st.header("Conclusions and A/B Testing")
+    st.header("Conclusions")
 
-    st.write(
-        "Overall findings and A/B testing analysis "
-        "will go here."
+    sub_findings, sub_ab = st.tabs(
+        ["Key Findings", "Cluster A/B Testing"]
     )
+
+    # ------------------------------------------
+    # KEY FINDINGS
+    # ------------------------------------------
+
+    with sub_findings:
+
+        st.write(
+            "Overall findings across the four models will go here."
+        )
+
+    # ------------------------------------------
+    # CLUSTER A/B TESTING (BOOTSTRAP)
+    # ------------------------------------------
+
+    with sub_ab:
+
+        boot = get_bootstrap_results(CLEAN_PATH)
+        summary = boot["summary"].copy()
+        boot_diffs = boot["boot"]
+        n_1, n_2 = boot["sizes"][1], boot["sizes"][2]
+
+        st.write(
+            "The hierarchical clustering split people into two groups: "
+            f"**Cluster 1** (n = {n_1}, mostly non-doomscrollers) and "
+            f"**Cluster 2** (n = {n_2}, mostly doomscrollers). Treating "
+            "them like the A and B groups of an experiment, we "
+            f"**bootstrap** each group {boot['n_boot']:,} times "
+            "(resampling people with replacement) to get a confidence "
+            "interval for the difference in means on every variable. "
+            "If the interval doesn't include zero, the difference is "
+            "statistically significant."
+        )
+
+        adjust = st.toggle(
+            "Adjust for multiple comparisons (Bonferroni)",
+            help=(
+                f"With {len(summary)} comparisons, a few could look "
+                "significant by chance. Bonferroni widens every interval "
+                f"to a {1 - 0.05 / len(summary):.1%} level to guard against this."
+            )
+        )
+
+        alpha = 0.05 / len(summary) if adjust else 0.05
+        level = 1 - alpha
+
+        summary["lo"] = boot_diffs.quantile(alpha / 2).to_numpy()
+        summary["hi"] = boot_diffs.quantile(1 - alpha / 2).to_numpy()
+        summary["significant"] = (summary["lo"] > 0) | (summary["hi"] < 0)
+        summary["std_diff"] = summary["diff"] / summary["sd"]
+        summary["std_lo"] = summary["lo"] / summary["sd"]
+        summary["std_hi"] = summary["hi"] / summary["sd"]
+        summary["result"] = np.select(
+            [summary["significant"] & (summary["diff"] > 0),
+             summary["significant"] & (summary["diff"] < 0)],
+            ["Higher in Cluster 2", "Higher in Cluster 1"],
+            default="Not significant"
+        )
+
+        # ------------------------------------------
+        # HEADLINE NUMBERS
+        # ------------------------------------------
+
+        a1, a2, a3, a4 = st.columns(4)
+
+        a1.metric("Variables Compared", len(summary), border=True)
+        a2.metric(
+            "Significant Differences",
+            f"{summary['significant'].sum()} of {len(summary)}",
+            border=True
+        )
+        a3.metric("Bootstrap Resamples", f"{boot['n_boot']:,}", border=True)
+        a4.metric(
+            "Confidence Level",
+            f"{level:.1%}" if adjust else "95%",
+            border=True
+        )
+
+        # ------------------------------------------
+        # SLEEP OUTCOMES  |  TAKEAWAY
+        # ------------------------------------------
+
+        outcomes = summary[summary["group"].str.startswith("Sleep outcome")]
+        inputs = summary[summary["group"] == "Clustering input"]
+
+        out_left, out_right = st.columns([3, 2], gap="medium")
+
+        with out_left:
+
+            st.subheader("Sleep Outcomes")
+
+            st.plotly_chart(
+                forest_chart(
+                    outcomes,
+                    f"Difference in Sleep Outcomes ({level:.1%} CI)"
+                    if adjust else "Difference in Sleep Outcomes (95% CI)",
+                    height=320
+                ),
+                width="stretch",
+                theme=None
+            )
+
+        with out_right:
+
+            st.subheader("Takeaway")
+
+            o = outcomes.set_index("variable")
+            n_sig_out = int(outcomes["significant"].sum())
+
+            st.info(
+                f"**{n_sig_out} of {len(outcomes)}** sleep outcomes differ "
+                f"significantly, even though none of them were used to "
+                f"build the clusters. Cluster 2 has "
+                f"**{o.loc['poor_sleep', 'mean_2']:.0%}** with Poor sleep "
+                f"(vs. {o.loc['poor_sleep', 'mean_1']:.0%}) and "
+                f"**{o.loc['weekly_sleep_debt_hours', 'diff']:.1f} more hours** "
+                f"of weekly sleep debt."
+            )
+
+            not_sig = inputs.loc[~inputs["significant"], "label"].tolist()
+
+            st.caption(
+                "The clustering inputs below differ partly by design, since "
+                "the clusters were formed from them; the sleep outcomes are "
+                "the fairer test. "
+                + (
+                    f"Inputs with no significant difference: "
+                    f"{', '.join(not_sig)}."
+                    if not_sig else ""
+                )
+            )
+
+        # ------------------------------------------
+        # CLUSTERING INPUTS (FULL WIDTH)
+        # ------------------------------------------
+
+        st.subheader("Variables Used to Build the Clusters")
+
+        st.plotly_chart(
+            forest_chart(
+                inputs,
+                f"Difference in Means, Cluster 2 − Cluster 1 "
+                f"({level:.1%} CI)" if adjust else
+                "Difference in Means, Cluster 2 − Cluster 1 (95% CI)",
+                height=640
+            ),
+            width="stretch",
+            theme=None
+        )
+        st.caption(
+            "Differences are shown in standard deviations so variables with "
+            "different units fit on one axis. Hover over a point to see the "
+            "actual means and difference."
+        )
+
+        # ------------------------------------------
+        # ONE BOOTSTRAP DISTRIBUTION  |  RESULTS TABLE
+        # ------------------------------------------
+
+        dist_left, dist_right = st.columns(2, gap="medium")
+
+        with dist_left:
+
+            st.subheader("Inside the Bootstrap")
+
+            dist_options = dict(zip(summary["label"], summary["variable"]))
+
+            selected_label = st.selectbox(
+                "Choose a Variable",
+                list(dist_options.keys()),
+                index=list(dist_options.values()).index("weekly_sleep_debt_hours"),
+                key="bootstrap_var"
+            )
+
+            row = summary.set_index("variable").loc[dist_options[selected_label]]
+
+            fig_boot = px.histogram(
+                boot_diffs,
+                x=dist_options[selected_label],
+                nbins=60,
+                labels={dist_options[selected_label]:
+                        f"Difference in {selected_label} (Cluster 2 − Cluster 1)"},
+                title=f"{boot['n_boot']:,} Bootstrapped Differences"
+            )
+            fig_boot.update_traces(
+                marker_color="#4477AA",
+                marker_line_color="white",
+                marker_line_width=0.5
+            )
+            for x, name in [(row["lo"], "CI"), (row["hi"], "CI")]:
+                fig_boot.add_vline(x=x, line_dash="dash", line_color="#EE8866")
+            fig_boot.add_vline(
+                x=0,
+                line_color="#253247",
+                annotation_text="No difference",
+                annotation_position="top"
+            )
+            fig_boot.update_layout(
+                **CHART_LAYOUT,
+                height=420,
+                yaxis_title="Number of Resamples"
+            )
+
+            st.plotly_chart(fig_boot, width="stretch", theme=None)
+
+            st.caption(
+                f"Dashed orange lines mark the {level:.1%} confidence "
+                f"interval: {fmt_value(row['lo'], row.name)} to "
+                f"{fmt_value(row['hi'], row.name)}."
+                if adjust else
+                f"Dashed orange lines mark the 95% confidence interval: "
+                f"{fmt_value(row['lo'], row.name)} to "
+                f"{fmt_value(row['hi'], row.name)}."
+            )
+
+        with dist_right:
+
+            st.subheader("All Results")
+
+            table = pd.DataFrame({
+                "Variable": summary["label"],
+                "Cluster 1": [fmt_value(v, k) for v, k in zip(summary["mean_1"], summary["variable"])],
+                "Cluster 2": [fmt_value(v, k) for v, k in zip(summary["mean_2"], summary["variable"])],
+                "Difference": [fmt_value(v, k) for v, k in zip(summary["diff"], summary["variable"])],
+                "CI": [
+                    f"{fmt_value(lo, k)} to {fmt_value(hi, k)}"
+                    for lo, hi, k in zip(summary["lo"], summary["hi"], summary["variable"])
+                ],
+                "p-value": [
+                    "< 0.001" if p < 0.001 else f"{p:.3f}" for p in summary["p_value"]
+                ],
+                "Significant": np.where(summary["significant"], "Yes", "No"),
+            })
+
+            st.dataframe(
+                style_table(table),
+                width="stretch",
+                height=520,
+                hide_index=True
+            )

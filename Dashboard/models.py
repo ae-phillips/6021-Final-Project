@@ -7,6 +7,8 @@ and returns plain results (numbers and tables) for app.py to plot.
 - run_linear():     02_Models_No_Regularization/Sleep_LR_V1_lasso.ipynb
 - run_knn():        06_Clustering/knn.ipynb
 - run_clustering(): 06_Clustering/hierarchical_clustering.ipynb
+- run_cluster_bootstrap(): bootstrap comparison of the two clusters
+  (dashboard-only extra analysis, no notebook)
 """
 
 import numpy as np
@@ -285,4 +287,76 @@ def run_clustering(sleep):
         "quality_by_cluster": quality_by_cluster,
         "outcome_means": outcomes.groupby("cluster")[["sleep_quality_score",
                                                       "weekly_sleep_debt_hours"]].mean(),
+    }
+
+
+# ==================================================
+# BOOTSTRAP COMPARISON OF THE TWO CLUSTERS
+# ==================================================
+
+def run_cluster_bootstrap(clustering, sleep, n_boot=5000, seed=6021):
+    """Bootstrap the difference in means (Cluster 2 minus Cluster 1).
+
+    Each resample draws people with replacement within each cluster,
+    so the cluster sizes stay fixed. Every variable is compared on
+    the same resampled people.
+
+    Returns a summary table (one row per variable) and the bootstrap
+    differences, so the app can pick the confidence level.
+    """
+    data = clustering["data"]
+
+    # Variables used to build the clusters
+    compare = data[clustering["numerics"]].copy()
+    group = {c: "Clustering input" for c in compare.columns}
+
+    # Sleep outcomes that were left out of the clustering
+    compare["sleep_quality_score"] = sleep["sleep_quality_score"]
+    compare["weekly_sleep_debt_hours"] = sleep["weekly_sleep_debt_hours"]
+    compare["poor_sleep"] = (sleep["sleep_quality_category"] == "Poor").astype(float)
+    compare["good_sleep"] = (sleep["sleep_quality_category"] == "Good").astype(float)
+    for c in ["sleep_quality_score", "weekly_sleep_debt_hours", "poor_sleep", "good_sleep"]:
+        group[c] = "Sleep outcome (not used in clustering)"
+
+    values = compare.to_numpy(dtype=float)
+    in_1 = (data["cluster"] == 1).to_numpy()
+    in_2 = (data["cluster"] == 2).to_numpy()
+    v1, v2 = values[in_1], values[in_2]
+
+    rng = np.random.default_rng(seed)
+    idx1 = rng.integers(0, len(v1), size=(n_boot, len(v1)))
+    idx2 = rng.integers(0, len(v2), size=(n_boot, len(v2)))
+
+    boot = np.empty((n_boot, values.shape[1]))
+    for j in range(values.shape[1]):
+        boot[:, j] = v2[idx2, j].mean(axis=1) - v1[idx1, j].mean(axis=1)
+
+    diff = v2.mean(axis=0) - v1.mean(axis=0)
+
+    # Two-sided bootstrap p-value: how often the resampled
+    # difference lands on the other side of zero
+    p = 2 * np.minimum((boot <= 0).mean(axis=0), (boot >= 0).mean(axis=0))
+
+    labels = {
+        "poor_sleep": "Share With Poor Sleep",
+        "good_sleep": "Share With Good Sleep",
+        "doomscroller": "Share Who Doomscroll",
+    }
+
+    summary = pd.DataFrame({
+        "variable": compare.columns,
+        "label": [labels.get(c, c.replace("_", " ").title()) for c in compare.columns],
+        "group": [group[c] for c in compare.columns],
+        "mean_1": v1.mean(axis=0),
+        "mean_2": v2.mean(axis=0),
+        "diff": diff,
+        "sd": values.std(axis=0, ddof=1),
+        "p_value": np.minimum(p, 1.0),
+    })
+
+    return {
+        "summary": summary,
+        "boot": pd.DataFrame(boot, columns=compare.columns),
+        "n_boot": n_boot,
+        "sizes": clustering["sizes"],
     }

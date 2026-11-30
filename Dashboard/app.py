@@ -1,7 +1,6 @@
 ## NOTE: TO RUN DASHBOARD IN BROWSER, ACTIVATE IT FROM THE TERMINAL (DON'T RUN WITH PYTHON ARROW)
 ### python -m streamlit run Dashboard\app.py
 
-
 from pathlib import Path
 
 import pandas as pd
@@ -10,23 +9,23 @@ import streamlit as st
 
 
 def style_table(dataframe):
-    return (
-        dataframe.style
-        .set_properties(**{
+    return dataframe.style.set_properties(
+        **{
             "background-color": "#FFFFFF",
             "color": "#253247",
-            "border-color": "#E2E8F0"
-        })
-        .set_table_styles([
+            "border-color": "#E2E8F0",
+        }
+    ).set_table_styles(
+        [
             {
                 "selector": "th",
                 "props": [
                     ("background-color", "#EAF0F7"),
                     ("color", "#253247"),
-                    ("font-weight", "bold")
-                ]
+                    ("font-weight", "bold"),
+                ],
             }
-        ])
+        ]
     )
 
 
@@ -47,6 +46,31 @@ st.set_page_config(
     layout="wide"
 )
 
+# Course header
+st.markdown(
+    """
+    <div style="
+        background-color: #FFFFFF;
+        color: #253247;
+        font-family: Georgia, serif;
+        font-size: 13px;
+        line-height: 1.7;
+        padding: 15px 20px;
+        border-radius: 8px;
+        margin-bottom: 25px;
+    ">
+        <strong style="color: #253247;">DS 6021</strong>
+        / Introduction to Predictive Modeling<br>
+        University of Virginia<br>
+        MS in Data Science<br>
+        <strong>Group Members:</strong>
+        Jacob Ellis, Maddie Smith, Jack Brennan, Anna Phillips,
+        & Hannah Dykens
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
 st.title("🌙 Screen Time & Sleep")
 
 st.write(
@@ -59,7 +83,11 @@ st.write(
 # LOAD DATA
 # ==================================================
 
-DATA_PATH = Path(__file__).resolve().parent.parent / "01_Kaggle_Cleaning_EDA" / "sleep_doomscrolling_habits.csv"
+DATA_PATH = (
+    Path(__file__).resolve().parent.parent
+    / "01_Kaggle_Cleaning_EDA"
+    / "sleep_doomscrolling_habits.csv"
+)
 
 
 @st.cache_data
@@ -78,27 +106,37 @@ df = load_data(DATA_PATH)
 # CREATE TABS
 # ==================================================
 
-tab1, tab2, tab3, tab4 = st.tabs([
-    "Dataset Overview",
-    "Cleaning & Preprocessing",
-    "Interactive EDA",
-    "Key Findings"
-])
+tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
+    [
+        "Dataset Overview and EDA",
+        "Model 1: Linear Regression",
+        "Model 2: Logistic Regression",
+        "Model 3: KNN",
+        "Model 4: Hierarchical Clustering",
+        "Conclusions and A/B Testing",
+    ]
+)
+
 
 
 # ==================================================
-# TAB 1: DATASET OVERVIEW
+# TAB 1: DATASET OVERVIEW AND EDA
 # ==================================================
 
 with tab1:
 
-    st.header("Dataset Overview")
+    st.header("Dataset Overview and Exploratory Data Analysis")
 
     st.write(
-        "This dataset contains synthetic observations "
-        "related to screen-time habits, doomscrolling, "
-        "and sleep patterns."
+        "This dataset contains synthetic observations related "
+        "to screen-time habits, doomscrolling, and sleep patterns."
     )
+
+    # ==========================================
+    # DATASET OVERVIEW
+    # ==========================================
+
+    st.subheader("Dataset Overview")
 
     col1, col2, col3 = st.columns(3)
 
@@ -117,32 +155,9 @@ with tab1:
         hide_index=True
     )
 
-
-# ==================================================
-# TAB 2: CLEANING & PREPROCESSING
-# ==================================================
-
-with tab2:
-
-    st.header("Cleaning & Preprocessing")
-
-    st.write(
-        "This section summarizes the initial data quality "
-        "checks and will document the preprocessing steps "
-        "used in our analysis."
-    )
-
-    col1, col2 = st.columns(2)
-
-    col1.metric(
-        "Missing Values",
-        f"{df.isna().sum().sum():,}"
-    )
-
-    col2.metric(
-        "Duplicate Rows",
-        f"{df.duplicated().sum():,}"
-    )
+    # ==========================================
+    # MISSING VALUES
+    # ==========================================
 
     st.subheader("Missing Values by Variable")
 
@@ -154,13 +169,11 @@ with tab2:
         ).round(2)
     })
 
-    # Sort from most to least missing
     missing = missing.sort_values(
         "Missing Values",
         ascending=False
     )
 
-    # Highlight rows with missing values
     styled_missing = missing.style.apply(
         highlight_missing,
         axis=1
@@ -178,134 +191,107 @@ with tab2:
         }
     )
 
-    st.subheader("Preprocessing Decisions")
+    # ==========================================
+    # EXPLORATORY DATA ANALYSIS
+    # ==========================================
 
-    st.info(
-        "We'll add descriptions of your actual cleaning, "
-        "feature selection, encoding, and scaling "
-        "decisions here."
-    )
-
-
-# ==================================================
-# TAB 3: INTERACTIVE EDA
-# ==================================================
-
-with tab3:
-
-    st.header("Interactive Data Exploration")
+    st.divider()
+    st.header("Exploratory Data Analysis")
 
     st.write(
-        "Choose variables to explore relationships "
-        "between screen-time habits and sleep outcomes."
+        "Explore relationships between screen-time habits "
+        "and sleep outcomes using the visualizations below."
     )
 
-    # ----------------------------------------------
-    # SCATTERPLOT
-    # ----------------------------------------------
+    # Prepare data
+    numeric_vars = df.select_dtypes(
+        include="number"
+    ).columns.drop(
+        "respondent_id",
+        errors="ignore"
+    ).tolist()
 
-    st.subheader("Screen Time vs. Sleep Outcomes")
+    plot_df = df.copy()
 
-    screen_vars = [
-        "bedtime_screen_time_minutes",
-        "total_daily_screen_time_hours",
-        "doomscroll_sessions_per_night",
-        "avg_doomscroll_session_minutes",
-        "phone_checks_per_night",
-        "number_of_news_apps_used"
-    ]
+    plot_df["doomscroller"] = (
+        plot_df["doomscroller"].astype(str)
+    )
 
-    sleep_vars = [
-        "sleep_hours_per_night",
-        "sleep_latency_minutes",
-        "sleep_quality_score",
-        "daytime_fatigue_score",
-        "number_of_night_wakeups",
-        "weekly_sleep_debt_hours"
-    ]
+    group_colors = {
+        "Yes": "#4477AA",
+        "No": "#EE8866"
+    }
 
-    screen_vars = [
-        v for v in screen_vars
-        if v in df.columns
-    ]
+    # ==========================================
+    # TOP ROW
+    # ==========================================
 
-    sleep_vars = [
-        v for v in sleep_vars
-        if v in df.columns
-    ]
+    top_left, top_right = st.columns(2, gap="medium")
 
-    if screen_vars and sleep_vars:
+    # ------------------------------------------
+    # TOP LEFT: SCATTERPLOT
+    # ------------------------------------------
 
-        col1, col2 = st.columns(2)
+    with top_left:
 
-        with col1:
-            x_var = st.selectbox(
-                "Screen-Time Variable",
-                screen_vars
-            )
+        st.subheader("Screen Time vs. Sleep Outcomes")
 
-        with col2:
-            y_var = st.selectbox(
-                "Sleep Outcome",
-                sleep_vars
-            )
+        scatter_options = {
+            "Screen Time vs. Sleep Duration":
+                "sleep_hours_per_night",
+            "Screen Time vs. Sleep Latency":
+                "sleep_latency_minutes"
+        }
 
-        plot_df = df.copy()
-
-        if "doomscroller" in plot_df.columns:
-            plot_df["doomscroller"] = (
-                plot_df["doomscroller"].astype(str)
-            )
-            color_var = "doomscroller"
-        else:
-            color_var = None
-
-        fig = px.scatter(
-            plot_df,
-            x=x_var,
-            y=y_var,
-            color=color_var,
-            opacity=0.4,
-            title=f"{x_var} vs. {y_var}"
+        selected_scatter = st.selectbox(
+            "Choose a Relationship",
+            list(scatter_options.keys())
         )
 
-        fig.update_layout(
+        y_var = scatter_options[selected_scatter]
+
+        fig_scatter = px.scatter(
+            plot_df,
+            x="bedtime_screen_time_minutes",
+            y=y_var,
+            color="doomscroller",
+            color_discrete_map=group_colors,
+            opacity=0.4,
+            trendline="ols",
+            title=selected_scatter,
+            labels={
+                "bedtime_screen_time_minutes":
+                    "Bedtime Screen Time (minutes)",
+                "sleep_hours_per_night":
+                    "Sleep Duration (hours)",
+                "sleep_latency_minutes":
+                    "Sleep Latency (minutes)",
+                "doomscroller": "Doomscroller"
+            }
+        )
+
+        fig_scatter.update_layout(
             template="plotly_white",
             paper_bgcolor="white",
             plot_bgcolor="white",
             font_color="#253247",
-            height=500
+            height=400,
+            margin=dict(l=40, r=20, t=60, b=40)
         )
 
         st.plotly_chart(
-            fig,
+            fig_scatter,
             width="stretch",
             theme=None
         )
 
-    else:
-        st.warning(
-            "Expected screen-time or sleep variables "
-            "were not found in the dataset."
-        )
+    # ------------------------------------------
+    # TOP RIGHT: VARIABLE DISTRIBUTIONS
+    # ------------------------------------------
 
-    # ----------------------------------------------
-    # HISTOGRAM
-    # ----------------------------------------------
+    with top_right:
 
-    st.divider()
-    st.subheader("Variable Distributions")
-
-    numeric_vars = df.select_dtypes(
-        include="number"
-    ).columns.tolist()
-
-    numeric_vars = [
-        v for v in numeric_vars
-        if v != "respondent_id"
-    ]
-
-    if numeric_vars:
+        st.subheader("Variable Distributions")
 
         selected_var = st.selectbox(
             "Choose a Numeric Variable",
@@ -316,7 +302,11 @@ with tab3:
             df,
             x=selected_var,
             nbins=30,
-            title=f"Distribution of {selected_var}"
+            title=f"Distribution of {selected_var}",
+            labels={
+                selected_var:
+                    selected_var.replace("_", " ").title()
+            }
         )
 
         fig_hist.update_layout(
@@ -324,7 +314,8 @@ with tab3:
             paper_bgcolor="white",
             plot_bgcolor="white",
             font_color="#253247",
-            height=450
+            height=400,
+            margin=dict(l=40, r=20, t=60, b=40)
         )
 
         st.plotly_chart(
@@ -333,19 +324,26 @@ with tab3:
             theme=None
         )
 
-    # ----------------------------------------------
-    # CORRELATION HEATMAP
-    # ----------------------------------------------
+    # ==========================================
+    # BOTTOM ROW
+    # ==========================================
 
-    st.divider()
-    st.subheader("Correlation Heatmap")
-
-    st.write(
-        "Pearson correlations between numeric variables "
-        "in the dataset."
+    bottom_left, bottom_right = st.columns(
+        2,
+        gap="medium"
     )
 
-    if len(numeric_vars) >= 2:
+    # ------------------------------------------
+    # BOTTOM LEFT: CORRELATION HEATMAP
+    # ------------------------------------------
+
+    with bottom_left:
+
+        st.subheader("Correlation Heatmap")
+
+        st.caption(
+            "Pearson correlations between numerical variables."
+        )
 
         corr = df[numeric_vars].corr()
 
@@ -363,7 +361,10 @@ with tab3:
             paper_bgcolor="white",
             plot_bgcolor="white",
             font_color="#253247",
-            height=700
+            height=500,
+            margin=dict(l=40, r=20, t=60, b=40),
+            xaxis=dict(tickfont=dict(size=9)),
+            yaxis=dict(tickfont=dict(size=9))
         )
 
         st.plotly_chart(
@@ -372,32 +373,149 @@ with tab3:
             theme=None
         )
 
+    # ------------------------------------------
+    # BOTTOM RIGHT: KDE PLOT
+    # ------------------------------------------
+
+    with bottom_right:
+
+        st.subheader("Sleep Outcomes by Doomscroller Status")
+
+        kde_options = {
+            "Sleep Latency": "sleep_latency_minutes",
+            "Sleep Duration (Hours)": "sleep_hours_per_night"
+        }
+
+        selected_kde = st.selectbox(
+            "Choose a Sleep Outcome",
+            list(kde_options.keys())
+        )
+
+        kde_var = kde_options[selected_kde]
+
+        import numpy as np
+        import plotly.graph_objects as go
+        from scipy.stats import gaussian_kde
+
+        fig_kde = go.Figure()
+
+        for group, subset in plot_df.groupby("doomscroller"):
+
+            values = (
+                subset[kde_var]
+                .dropna()
+                .to_numpy()
+            )
+
+            if len(values) < 2 or np.std(values) == 0:
+                continue
+
+            kde = gaussian_kde(values)
+
+            grid = np.linspace(
+                values.min(),
+                values.max(),
+                200
+            )
+
+            fig_kde.add_trace(
+                go.Scatter(
+                    x=grid,
+                    y=kde(grid),
+                    mode="lines",
+                    name=str(group),
+                    line=dict(
+                        color=group_colors.get(
+                            str(group), "#64748B"
+                        ),
+                        width=3
+                    )
+                )
+            )
+
+        fig_kde.update_layout(
+            title=f"{selected_kde} by Doomscroller Status",
+            xaxis_title=selected_kde,
+            yaxis_title="Estimated Density",
+            template="plotly_white",
+            paper_bgcolor="white",
+            plot_bgcolor="white",
+            font_color="#253247",
+            height=500,
+            margin=dict(l=40, r=20, t=60, b=40),
+            legend_title="Doomscroller"
+        )
+
+        st.plotly_chart(
+            fig_kde,
+            width="stretch",
+            theme=None
+        )
+
+
 
 # ==================================================
-# TAB 4: KEY FINDINGS
+# TAB 2: LINEAR REGRESSION
+# ==================================================
+
+with tab2:
+
+    st.header("Model 1: Linear Regression")
+
+    st.write(
+        "Linear regression model results will go here."
+    )
+
+
+# ==================================================
+# TAB 3: LOGISTIC REGRESSION
+# ==================================================
+
+with tab3:
+
+    st.header("Model 2: Logistic Regression")
+
+    st.write(
+        "Interactive regularization and threshold "
+        "analysis will go here."
+    )
+
+
+# ==================================================
+# TAB 4: KNN
 # ==================================================
 
 with tab4:
 
-    st.header("Key Findings")
+    st.header("Model 3: K-Nearest Neighbors")
 
     st.write(
-        "We'll use this section to summarize the most "
-        "important patterns from our exploratory analysis "
-        "and explain how they informed our model choices."
+        "KNN model results will go here."
     )
 
-    st.subheader("Main Observations")
 
-    st.info(
-        "Add findings here after reviewing your "
-        "EDA results."
+# ==================================================
+# TAB 5: HIERARCHICAL CLUSTERING
+# ==================================================
+
+with tab5:
+
+    st.header("Model 4: Hierarchical Clustering")
+
+    st.write(
+        "Hierarchical clustering results will go here."
     )
 
-    st.subheader("Limitations")
 
-    st.warning(
-        "The dataset is synthetic. Observed relationships "
-        "should not be interpreted as causal effects "
-        "or assumed to generalize to real-world populations."
+# ==================================================
+# TAB 6: CONCLUSIONS AND AB-TESTING
+# ==================================================
+
+with tab6:
+
+    st.header("Conclusions and A/B Testing")
+
+    st.write(
+        "Overall findings and A/B testing analysis "
+        "will go here."
     )

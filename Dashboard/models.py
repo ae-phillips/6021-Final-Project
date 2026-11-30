@@ -19,10 +19,12 @@ from sklearn.base import clone
 from sklearn.compose import ColumnTransformer
 from sklearn.dummy import DummyClassifier
 from sklearn.impute import SimpleImputer
-from sklearn.linear_model import LassoCV, LinearRegression, lasso_path
+from sklearn.linear_model import LassoCV, LinearRegression, LogisticRegression, lasso_path
 from sklearn.metrics import (
     accuracy_score,
     confusion_matrix,
+    f1_score,
+    log_loss,
     mean_absolute_error,
     mean_squared_error,
     r2_score,
@@ -30,6 +32,7 @@ from sklearn.metrics import (
     silhouette_score,
 )
 from sklearn.model_selection import GridSearchCV, StratifiedKFold, train_test_split
+from sklearn.multiclass import OneVsRestClassifier
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
@@ -360,3 +363,219 @@ def run_cluster_bootstrap(clustering, sleep, n_boot=5000, seed=6021):
         "n_boot": n_boot,
         "sizes": clustering["sizes"],
     }
+
+
+# ==================================================
+# LOGISTIC REGRESSION (BINNED SLEEP QUALITY AND HOURS)
+# ==================================================
+
+QUALITY_BINS = {0: "Poor (2-3)", 1: "Good (4)", 2: "Best (5)"}
+
+HOURS_BINS = {
+    "(0.0, 6.5]": "Under 6.5 hrs",
+    "(6.5, 7.0]": "6.5-7 hrs",
+    "(7.0, 7.5]": "7-7.5 hrs",
+    "(7.5, 8.0]": "7.5-8 hrs",
+    "(8.0, 8.5]": "8-8.5 hrs",
+    "(8.5, 24.0]": "Over 8.5 hrs",
+}
+
+
+def _logistic_preprocessor(X):
+    numerics = [c for c in X.columns if c not in CATEGORICALS + BINARIES]
+    return ColumnTransformer([
+        ("num", Pipeline([("impute", SimpleImputer(strategy="median")),
+                          ("scale", StandardScaler())]), numerics),
+        ("bin", "passthrough", BINARIES),
+        ("cat", OneHotEncoder(drop="first", handle_unknown="warn"), CATEGORICALS),
+    ])
+
+
+def _classification_metrics(y_true, proba, pred, classes):
+    return {
+        "log_loss": log_loss(y_true, proba, labels=classes),
+        "accuracy": accuracy_score(y_true, pred),
+        "macro_f1": f1_score(y_true, pred, average="macro", zero_division=0),
+    }
+
+
+def _unregularized_candidates(prep):
+    """OvR and multinomial logistic regression with sklearn's defaults."""
+    return {
+        "OvR": Pipeline([("transformers", clone(prep)),
+                         ("model", OneVsRestClassifier(LogisticRegression(
+                             max_iter=5000, random_state=123)))]),
+        "Multinomial": Pipeline([("transformers", clone(prep)),
+                                 ("model", LogisticRegression(
+                                     max_iter=5000, random_state=123))]),
+    }
+
+
+def _logistic_version(candidates, splits, class_names, select_by, final_on):
+    """Fit OvR and multinomial candidates, pick one, and summarize it.
+
+    candidates: {"OvR": estimator, "Multinomial": estimator}
+    select_by:  "val" (lowest validation log loss) or "cv" (best CV score)
+    final_on:   "train" (refit the winner on all training data, as in
+                the sleep quality notebook) or "fit" (keep the winner as
+                fit on the smaller fitting set, as in the sleep hours
+                notebook)
+    """
+    X_fit, y_fit, X_val, y_val, X_train, y_train, X_test, y_test = splits
+
+    baseline = DummyClassifier(strategy="prior").fit(X_fit, y_fit)
+    classes = baseline.classes_
+
+    comparison = [{
+        "model": "Baseline",
+        **_classification_metrics(y_val, baseline.predict_proba(X_val),
+                                  baseline.predict(X_val), classes),
+    }]
+    fitted = {}
+    for name, est in candidates.items():
+        est.fit(X_fit, y_fit)
+        fitted[name] = est
+        comparison.append({
+            "model": name,
+            **_classification_metrics(y_val, est.predict_proba(X_val),
+                                      est.predict(X_val), classes),
+        })
+    comparison = pd.DataFrame(comparison)
+
+    if select_by == "cv":
+        chosen = max(fitted, key=lambda k: fitted[k].best_score_)
+    else:
+        model_rows = comparison[comparison["model"] != "Baseline"]
+        chosen = model_rows.loc[model_rows["log_loss"].idxmin(), "model"]
+
+    if final_on == "train":
+        final = clone(fitted[chosen]).fit(X_train, y_train)
+    else:
+        final = fitted[chosen]
+
+    result = {"chosen": chosen, "comparison": comparison, "select_by": select_by}
+
+    if isinstance(final, GridSearchCV):
+        param = list(final.best_params_)[0]
+        result["C"] = float(final.best_params_[param])
+        cv_res = pd.DataFrame(final.cv_results_)
+        result["cv_curve"] = pd.DataFrame({
+            "C": cv_res[f"param_{param}"].astype(float),
+            "log_loss": -cv_res["mean_test_score"],
+            "std": cv_res["std_test_score"],
+        })
+        pipe = final.best_estimator_
+    else:
+        pipe = final
+
+    proba = pipe.predict_proba(X_test)
+    pred = pipe.predict(X_test)
+    result["test"] = _classification_metrics(y_test, proba, pred, classes)
+
+    test_baseline = DummyClassifier(strategy="prior").fit(X_train, y_train)
+    result["baseline_test"] = _classification_metrics(
+        y_test, test_baseline.predict_proba(X_test),
+        test_baseline.predict(X_test), classes)
+
+    labels = [class_names[c] for c in classes]
+    result["confusion"] = pd.DataFrame(
+        confusion_matrix(y_test, pred, labels=classes), index=labels, columns=labels)
+    result["recall"] = pd.Series(
+        recall_score(y_test, pred, labels=classes, average=None, zero_division=0),
+        index=labels)
+
+    model = pipe[-1]
+    if hasattr(model, "estimators_"):   # one-vs-rest: one binary model per class
+        coef = np.vstack([e.coef_[0] for e in model.estimators_])
+    else:
+        coef = model.coef_
+    names = [pretty_feature(n) for n in pipe[0].get_feature_names_out()]
+    result["coefs"] = pd.DataFrame(coef.T, index=names, columns=labels)
+    result["n_features"] = len(names)
+    result["n_used"] = int((result["coefs"] != 0).any(axis=1).sum())
+    return result
+
+
+def _split_four_ways(X, y):
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=0.2, stratify=y, random_state=12)
+    X_fit, X_val, y_fit, y_val = train_test_split(
+        X_train, y_train, test_size=0.2, stratify=y_train, random_state=12)
+    return (X_fit, y_fit, X_val, y_val, X_train, y_train, X_test, y_test)
+
+
+def run_logistic(sleep):
+    """Binned sleep quality and binned sleep hours, each with and without Lasso."""
+    results = {}
+
+    # ---------- Sleep quality: Poor (2-3) / Good (4) / Best (5) ----------
+    # 03_Lasso_Regularization/Lasso_Sleep_MNR_V2.ipynb (both versions)
+    data = sleep.drop(columns=["weekly_sleep_debt_hours", "daytime_fatigue_score",
+                               "sleep_quality_category", "sleep_hours_per_night"])
+    y = data["sleep_quality_score"].map({2: 0, 3: 0, 4: 1, 5: 2})
+    X = data.drop(columns="sleep_quality_score")
+    splits = _split_four_ways(X, y)
+    prep = _logistic_preprocessor(X)
+
+    cv5 = StratifiedKFold(n_splits=5, shuffle=True, random_state=12)
+    c_grid = np.logspace(-3, 2, 30)
+    lasso = {
+        "OvR": GridSearchCV(
+            Pipeline([("transformers", clone(prep)),
+                      ("model", OneVsRestClassifier(LogisticRegression(
+                          penalty="l1", solver="liblinear", max_iter=5000,
+                          random_state=123)))]),
+            {"model__estimator__C": c_grid}, cv=cv5, scoring="neg_log_loss", n_jobs=-1),
+        "Multinomial": GridSearchCV(
+            Pipeline([("transformers", clone(prep)),
+                      ("model", LogisticRegression(
+                          penalty="l1", solver="saga", max_iter=10000,
+                          random_state=123))]),
+            {"model__C": c_grid}, cv=cv5, scoring="neg_log_loss", n_jobs=-1),
+    }
+
+    results["quality"] = {
+        "class_counts": y.map(QUALITY_BINS).value_counts().reindex(list(QUALITY_BINS.values())),
+        "unreg": _logistic_version(_unregularized_candidates(prep), splits,
+                                   QUALITY_BINS, "val", "train"),
+        "lasso": _logistic_version(lasso, splits, QUALITY_BINS, "val", "train"),
+    }
+
+    # ---------- Sleep hours: 6 bins ----------
+    # 03_Lasso_Regularization/Lasso_MVR_Binned_Sleep_Hours_v1.ipynb (Lasso).
+    # The unregularized version is dashboard-only: the same setup without
+    # the L1 penalty, chosen and refit like the sleep quality models.
+    data = sleep.drop(columns=["weekly_sleep_debt_hours", "sleep_quality_score",
+                               "sleep_quality_category"])
+    y = pd.cut(data["sleep_hours_per_night"],
+               bins=[0, 6.5, 7, 7.5, 8, 8.5, 24]).astype("string")
+    X = data.drop(columns="sleep_hours_per_night")
+    splits = _split_four_ways(X, y)
+    prep = _logistic_preprocessor(X)
+
+    c_values = [0.02, 0.05, 0.1, 0.15, 0.2, 0.5, 1]
+    c_grid = np.unique(np.r_[np.logspace(-4, 3, 36), c_values])
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=6021)
+    lasso = {
+        "OvR": GridSearchCV(
+            Pipeline([("transformers", clone(prep)),
+                      ("model", OneVsRestClassifier(LogisticRegression(
+                          C=0.15, solver="saga", penalty="l1", max_iter=5000,
+                          random_state=123)))]),
+            {"model__estimator__C": c_grid}, cv=cv, scoring="neg_log_loss", n_jobs=-1),
+        "Multinomial": GridSearchCV(
+            Pipeline([("transformers", clone(prep)),
+                      ("model", LogisticRegression(
+                          C=0.1, solver="saga", penalty="l1", max_iter=5000,
+                          random_state=123))]),
+            {"model__C": c_grid}, cv=cv, scoring="neg_log_loss", n_jobs=-1),
+    }
+
+    results["hours"] = {
+        "class_counts": y.map(HOURS_BINS).value_counts().reindex(list(HOURS_BINS.values())),
+        "unreg": _logistic_version(_unregularized_candidates(prep), splits,
+                                   HOURS_BINS, "val", "train"),
+        "lasso": _logistic_version(lasso, splits, HOURS_BINS, "cv", "fit"),
+    }
+
+    return results

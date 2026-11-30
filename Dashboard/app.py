@@ -142,10 +142,324 @@ def get_linear_results(path):
 
 
 @st.cache_resource(show_spinner=False)
+def get_logistic_results(path):
+    return models.run_logistic(pd.read_csv(path))
+
+
+# Sleep quality groups for the logistic tab, ordered worst to best
+LOGIT_GROUP_COLORS = {"Poor": "#CC6677", "Good": "#DDCC77", "Best": "#44AA99"}
+
+
+def render_logistic(res, key, outcome_label):
+    """One outcome of the logistic regression tab, with a version switch."""
+
+    version = st.segmented_control(
+        "Model Version",
+        ["No Regularization", "Lasso Regularization"],
+        default="No Regularization",
+        key=f"{key}_version"
+    ) or "No Regularization"
+
+    is_lasso = version == "Lasso Regularization"
+    m = res["lasso"] if is_lasso else res["unreg"]
+    test, base = m["test"], m["baseline_test"]
+
+    # ------------------------------------------
+    # HEADLINE NUMBERS
+    # ------------------------------------------
+
+    c1, c2, c3, c4 = st.columns(4)
+
+    c1.metric(
+        "Test Accuracy",
+        f"{test['accuracy']:.0%}",
+        delta=f"{test['accuracy'] - base['accuracy']:+.1%} vs. baseline",
+        help=(
+            f"Baseline = always guessing the most common group "
+            f"({base['accuracy']:.0%} accurate)."
+        ),
+        border=True
+    )
+    c2.metric(
+        "Macro F1",
+        f"{test['macro_f1']:.2f}",
+        delta=f"{test['macro_f1'] - base['macro_f1']:+.2f} vs. baseline",
+        help=(
+            "Average F1 score across groups, so small groups count as much "
+            "as large ones. More informative than accuracy when the groups "
+            "are unbalanced."
+        ),
+        border=True
+    )
+    c3.metric(
+        "Test Log Loss",
+        f"{test['log_loss']:.3f}",
+        delta=f"{test['log_loss'] - base['log_loss']:+.3f} vs. baseline",
+        delta_color="inverse",
+        help="How well the predicted probabilities fit. Lower is better.",
+        border=True
+    )
+    c4.metric(
+        "Predictors Used",
+        f"{m['n_used']} of {m['n_features']}",
+        help=(
+            f"{m['chosen']} model"
+            + (f", penalty C = {m['C']:.3g} (smaller C = stronger penalty)."
+               if is_lasso else ".")
+        ),
+        border=True
+    )
+
+    # ------------------------------------------
+    # CONFUSION MATRIX  |  RECALL BY GROUP
+    # ------------------------------------------
+
+    cm_left, cm_right = st.columns(2, gap="medium")
+
+    with cm_left:
+
+        st.subheader("Where the Model Gets Confused")
+
+        fig_cm = px.imshow(
+            m["confusion"],
+            text_auto=True,
+            color_continuous_scale="Blues",
+            labels=dict(x="Predicted", y="Actual", color="People"),
+            title=f"Confusion Matrix (Test Set, n = {int(m['confusion'].to_numpy().sum())})"
+        )
+        fig_cm.update_traces(textfont_size=14)
+        fig_cm.update_layout(**CHART_LAYOUT, height=420)
+
+        st.plotly_chart(fig_cm, width="stretch", theme=None)
+
+    with cm_right:
+
+        st.subheader("How Often Each Group Is Identified")
+
+        recall = m["recall"].rename("recall").reset_index()
+        recall.columns = ["group", "recall"]
+        recall["color"] = [
+            LOGIT_GROUP_COLORS.get(g.split(" ")[0], "#4477AA") for g in recall["group"]
+        ]
+
+        fig_rec = go.Figure(go.Bar(
+            x=recall["recall"],
+            y=recall["group"],
+            orientation="h",
+            marker_color=recall["color"],
+            text=recall["recall"].map("{:.0%}".format),
+            textposition="outside"
+        ))
+        fig_rec.update_yaxes(autorange="reversed")
+        fig_rec.update_xaxes(tickformat=".0%", range=[0, 1.1])
+        fig_rec.update_layout(
+            **CHART_LAYOUT,
+            height=420,
+            title="Recall by Group (share correctly identified)",
+            xaxis_title="Recall"
+        )
+
+        st.plotly_chart(fig_rec, width="stretch", theme=None)
+
+    # ------------------------------------------
+    # COEFFICIENTS  |  MODEL CHOICE
+    # ------------------------------------------
+
+    coef_left, coef_right = st.columns([3, 2], gap="medium")
+
+    with coef_left:
+
+        st.subheader("Strongest Predictors")
+
+        coefs = m["coefs"]
+        used = coefs[(coefs != 0).any(axis=1)]
+        top = used.loc[used.abs().max(axis=1).sort_values(ascending=False).index[:12]]
+        limit = float(np.abs(top.to_numpy()).max()) if len(top) else 1.0
+
+        fig_coef = px.imshow(
+            top,
+            text_auto=".2f",
+            color_continuous_scale="RdBu",
+            zmin=-limit,
+            zmax=limit,
+            aspect="auto",
+            labels=dict(x="", y="", color="Coefficient"),
+            title="Largest Coefficients by Group (log-odds)"
+        )
+        fig_coef.update_layout(**CHART_LAYOUT, height=480)
+
+        st.plotly_chart(fig_coef, width="stretch", theme=None)
+        st.caption(
+            "Blue means the predictor makes that group more likely, red less "
+            "likely. Numeric predictors are standardized, so coefficients are "
+            "per one standard deviation."
+            + (" Zeros were removed by Lasso." if is_lasso else "")
+        )
+
+    with coef_right:
+
+        if is_lasso:
+
+            st.subheader("Choosing the Penalty")
+
+            cv = m["cv_curve"].sort_values("C")
+
+            fig_cv = go.Figure()
+            fig_cv.add_trace(go.Scatter(
+                x=np.concatenate([cv["C"], cv["C"][::-1]]),
+                y=np.concatenate([cv["log_loss"] + cv["std"],
+                                  (cv["log_loss"] - cv["std"])[::-1]]),
+                fill="toself",
+                fillcolor="rgba(68, 119, 170, 0.15)",
+                line=dict(width=0),
+                hoverinfo="skip",
+                name="±1 SD across folds"
+            ))
+            fig_cv.add_trace(go.Scatter(
+                x=cv["C"],
+                y=cv["log_loss"],
+                mode="lines+markers",
+                marker=dict(size=5),
+                line=dict(color="#4477AA", width=2.5),
+                name="Mean CV log loss"
+            ))
+            fig_cv.add_vline(
+                x=m["C"],
+                line_dash="dash",
+                line_color="#EE8866",
+                annotation_text=f"Chosen C = {m['C']:.3g}",
+                annotation_position="top right"
+            )
+            fig_cv.update_xaxes(type="log", title="C (smaller = stronger penalty)")
+            fig_cv.update_layout(
+                **CHART_LAYOUT,
+                height=480,
+                title=f"Cross-Validated Log Loss ({m['chosen']})",
+                yaxis_title="CV Log Loss",
+                legend=dict(orientation="h", y=-0.2)
+            )
+
+            st.plotly_chart(fig_cv, width="stretch", theme=None)
+
+        else:
+
+            st.subheader("Choosing the Model")
+
+            comp = m["comparison"]
+            colors = [
+                "#94A3B8" if name == "Baseline"
+                else "#4477AA" if name == m["chosen"]
+                else "#CBD5E1"
+                for name in comp["model"]
+            ]
+
+            fig_comp = go.Figure(go.Bar(
+                x=comp["model"],
+                y=comp["log_loss"],
+                marker_color=colors,
+                text=comp["log_loss"].map("{:.3f}".format),
+                textposition="outside"
+            ))
+            fig_comp.update_layout(
+                **CHART_LAYOUT,
+                height=480,
+                title="Validation Log Loss (lower is better)",
+                yaxis_title="Log Loss",
+                yaxis_range=[0, comp["log_loss"].max() * 1.15]
+            )
+
+            st.plotly_chart(fig_comp, width="stretch", theme=None)
+
+        st.caption(
+            "One-vs-rest (OvR) fits a separate yes/no model for each group; "
+            "multinomial fits all groups at once. "
+            f"The {m['chosen']} version was chosen"
+            + (" because it had the better cross-validated log loss."
+               if m["select_by"] == "cv" else
+               " because it had the lower validation log loss.")
+        )
+
+    # ------------------------------------------
+    # GROUP SIZES  |  TAKEAWAY
+    # ------------------------------------------
+
+    size_left, size_right = st.columns([3, 2], gap="medium")
+
+    with size_left:
+
+        st.subheader("How the Groups Are Split")
+
+        counts = res["class_counts"].rename("people").reset_index()
+        counts.columns = ["group", "people"]
+
+        fig_counts = go.Figure(go.Bar(
+            x=counts["group"],
+            y=counts["people"],
+            marker_color=[
+                LOGIT_GROUP_COLORS.get(g.split(" ")[0], "#4477AA") for g in counts["group"]
+            ],
+            text=counts["people"],
+            textposition="outside"
+        ))
+        fig_counts.update_layout(
+            **CHART_LAYOUT,
+            height=320,
+            title="Number of People in Each Group",
+            yaxis_title="People",
+            yaxis_range=[0, counts["people"].max() * 1.15]
+        )
+
+        st.plotly_chart(fig_counts, width="stretch", theme=None)
+
+    with size_right:
+
+        st.subheader("Takeaway")
+
+        top_feature = used.abs().max(axis=1).idxmax() if len(used) else None
+        top_group = used.loc[top_feature].abs().idxmax() if top_feature else None
+        top_sign = "more" if top_feature and used.loc[top_feature, top_group] > 0 else "less"
+        most_common = res["class_counts"].idxmax()
+
+        text = (
+            f"The model is right **{test['accuracy']:.0%}** of the time, "
+            f"compared with **{base['accuracy']:.0%}** for always guessing "
+            f"**{most_common}**. Macro F1 is {test['macro_f1']:.2f}, so it "
+            f"is much better at some groups than others."
+        )
+        if top_feature:
+            text += (
+                f" **{top_feature}** has the largest effect: more of it makes "
+                f"**{top_group}** {top_sign} likely."
+            )
+        st.info(text)
+
+        if not is_lasso:
+            st.caption(
+                "Without regularization, the largest coefficients often "
+                "belong to small categories and are likely noise. Switch to "
+                "the Lasso version to see which predictors hold up."
+            )
+
+        if is_lasso:
+            kept = used.index.tolist()
+            st.caption(
+                f"Lasso keeps {m['n_used']} of {m['n_features']} predictors"
+                + (f": {', '.join(kept)}." if len(kept) <= 10 else ".")
+            )
+
+
+@st.cache_resource(show_spinner=False)
 def get_bootstrap_results(path):
     return models.run_cluster_bootstrap(
         get_clustering_results(path), pd.read_csv(path)
     )
+
+
+@st.cache_resource
+def get_model_status():
+    """Shared flag: once every model is trained and cached, skip the
+    progress bar so it doesn't flash on later page loads."""
+    return {"ready": False}
 
 
 # Variables measured as 0/1, shown as percentages in the bootstrap comparison
@@ -307,6 +621,9 @@ def coefficient_chart(coefs, title, n=10):
 # ==================================================
 # CREATE TABS
 # ==================================================
+
+# Holds the model-training progress bar (filled in after the EDA tab)
+loading_slot = st.empty()
 
 tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
     [
@@ -706,6 +1023,50 @@ with tab1:
         st.plotly_chart(fig_kde, width="stretch", theme=None)
 
 
+# ==================================================
+# TRAIN THE MODELS (WITH A PROGRESS BAR)
+# ==================================================
+# Runs after the EDA tab so it can be read while models train.
+# Each model trains once and is cached, so the bar only appears
+# on the first load after the dashboard starts.
+
+# (label, function, rough seconds it takes on first load)
+MODEL_STEPS = [
+    ("linear regression", get_linear_results, 2),
+    ("logistic regression", get_logistic_results, 77),
+    ("KNN", get_knn_results, 40),
+    ("hierarchical clustering", get_clustering_results, 3),
+    ("bootstrap comparison", get_bootstrap_results, 1),
+]
+
+model_status = get_model_status()
+
+if not model_status["ready"]:
+
+    total_seconds = sum(seconds for _, _, seconds in MODEL_STEPS)
+    done_seconds = 0
+
+    for step, (label, train, seconds) in enumerate(MODEL_STEPS, start=1):
+
+        left = total_seconds - done_seconds
+        time_left = f"about {left // 60} min {left % 60} sec" if left >= 60 else f"about {left} sec"
+
+        loading_slot.progress(
+            done_seconds / total_seconds,
+            text=(
+                f"Training models, step {step} of {len(MODEL_STEPS)}: {label} "
+                f"({time_left} left, first load only). The Dataset Overview "
+                f"tab is ready while you wait."
+            )
+        )
+
+        train(CLEAN_PATH)
+        done_seconds += seconds
+
+    model_status["ready"] = True
+
+loading_slot.empty()
+
 
 # ==================================================
 # TAB 2: LINEAR REGRESSION
@@ -722,8 +1083,7 @@ with tab2:
         "version that shrinks weak predictors to zero."
     )
 
-    with st.spinner("Fitting linear models (first load only)..."):
-        lin = get_linear_results(CLEAN_PATH)
+    lin = get_linear_results(CLEAN_PATH)
 
     ols = lin["ols"]
     lasso = lin["lasso"]
@@ -1021,10 +1381,47 @@ with tab3:
     st.header("Model 2: Logistic Regression")
 
     st.write(
-        "Interactive regularization and threshold "
-        "analysis will go here."
+        "Instead of predicting an exact number, logistic regression "
+        "predicts which **group** someone falls into. We bin two sleep "
+        "outcomes into groups and fit each one with and without **Lasso** "
+        "regularization. Use the switch in each tab to compare versions."
     )
 
+    logit = get_logistic_results(CLEAN_PATH)
+
+    sub_quality, sub_hours = st.tabs(
+        ["Sleep Quality (3 Groups)", "Sleep Hours (6 Groups)"]
+    )
+
+    with sub_quality:
+
+        st.write(
+            "Sleep quality scores are grouped into **Poor (2–3)**, "
+            "**Good (4)** and **Best (5)**. Almost everyone scores a 5, so "
+            "always guessing Best is already very accurate. Macro F1 and "
+            "log loss show whether the model does better than that."
+        )
+
+        render_logistic(logit["quality"], "quality", "Sleep Quality Group")
+
+    with sub_hours:
+
+        st.write(
+            "Hours of sleep per night are split into **six bins**, from "
+            "under 6.5 hours to over 8.5 hours, chosen so the groups are "
+            "fairly even in size. With six groups, guessing gets only about "
+            "one in four right."
+        )
+
+        render_logistic(logit["hours"], "hours", "Sleep Hours Group")
+
+        st.caption(
+            "The Lasso version reproduces "
+            "Lasso_MVR_Binned_Sleep_Hours_v1.ipynb. No notebook fit this "
+            "outcome without regularization, so the No Regularization "
+            "version was added for the dashboard using the same bins, "
+            "predictors and train/test split."
+        )
 
 # ==================================================
 # TAB 4: KNN
@@ -1042,8 +1439,7 @@ with tab4:
         "training data."
     )
 
-    with st.spinner("Training KNN (first load only)..."):
-        knn = get_knn_results(CLEAN_PATH)
+    knn = get_knn_results(CLEAN_PATH)
 
     # ------------------------------------------
     # HEADLINE NUMBERS
@@ -1201,8 +1597,7 @@ with tab5:
         "complete linkage) into a tree, which we cut into clusters."
     )
 
-    with st.spinner("Building clusters (first load only)..."):
-        hc = get_clustering_results(CLEAN_PATH)
+    hc = get_clustering_results(CLEAN_PATH)
 
     sizes = hc["sizes"]
     profile = hc["profile"]

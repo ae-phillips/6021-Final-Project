@@ -125,7 +125,8 @@ tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
 
 with tab1:
 
-    st.header("Dataset Overview and Exploratory Data Analysis")
+    st.header("Dataset Overview")
+
 
     st.write(
         "This dataset contains synthetic observations related "
@@ -136,60 +137,131 @@ with tab1:
     # DATASET OVERVIEW
     # ==========================================
 
-    st.subheader("Dataset Overview")
-
-    col1, col2, col3 = st.columns(3)
-
-    col1.metric("Observations", f"{len(df):,}")
-    col2.metric("Variables", len(df.columns))
-    col3.metric(
-        "Missing Values",
-        f"{df.isna().sum().sum():,}"
-    )
-
-    st.subheader("Dataset Preview")
-
-    st.dataframe(
-        style_table(df.head(20)),
-        width="stretch",
-        hide_index=True
-    )
-
     # ==========================================
-    # MISSING VALUES
+    # SUMMARY METRICS — SINGLE WHITE BOX
     # ==========================================
 
-    st.subheader("Missing Values by Variable")
+    metrics_html = (
+        '<div style="background-color: white; color: #101D35; '
+        'padding: 10px; border-radius: 10px; '
+        'display: flex; justify-content: space-around; '
+        'align-items: center; margin-bottom: 20px;">'
 
-    missing = pd.DataFrame({
-        "Variable": df.columns,
-        "Missing Values": df.isna().sum().values,
-        "Percent Missing": (
-            df.isna().mean().values * 100
-        ).round(2)
-    })
+        '<div style="text-align: center;">'
+        '<div style="font-size: 14px; color: #253247;">Total Observations</div>'
+        f'<div style="font-size: 32px; font-weight: bold;">{len(df):,}</div>'
+        '</div>'
 
-    missing = missing.sort_values(
-        "Missing Values",
-        ascending=False
+        '<div style="text-align: center;">'
+        '<div style="font-size: 14px; color: #253247;">Total Variables</div>'
+        f'<div style="font-size: 32px; font-weight: bold;">{len(df.columns):,}</div>'
+        '</div>'
+
+        '<div style="text-align: center;">'
+        '<div style="font-size: 14px; color: #253247;">Total Missing Values</div>'
+        f'<div style="font-size: 32px; font-weight: bold;">{df.isna().sum().sum():,}</div>'
+        '</div>'
+
+        '</div>'
     )
 
-    styled_missing = missing.style.apply(
-        highlight_missing,
-        axis=1
+    st.markdown(metrics_html, unsafe_allow_html=True)
+
+
+    # ==========================================
+    # KEY VARIABLES
+    # ==========================================
+    
+    num_col, cat_col = st.columns(2, gap="large")
+
+    with num_col:
+
+        st.markdown("#### Key Numerical Variables")
+
+        st.markdown("""
+        - **Bedtime Screen Time:** `bedtime_screen_time_minutes`
+        - **Sleep Duration:** `sleep_hours_per_night`
+        - **Sleep Latency:** `sleep_latency_minutes`
+        - **Sleep Quality Score:** `sleep_quality_score`
+        """)
+
+    with cat_col:
+
+        st.markdown("#### Key Categorical Variables")
+
+        st.markdown("""
+        - **Doomscroller Status:** `doomscroller`
+        - **Sleep Quality Category:** `sleep_quality_category`
+        """)
+    # ==========================================
+    # DATASET PREVIEW & MISSING VALUES
+    # ==========================================
+
+    preview_col, missing_col = st.columns(2, gap="medium")
+
+    # ------------------------------------------
+    # LEFT: DATASET PREVIEW
+    # ------------------------------------------
+
+
+    with preview_col:
+
+        st.markdown("#### Dataset Preview")
+
+        st.dataframe(
+            style_table(df.head(10)),
+            width="stretch",
+            height=300,
+            hide_index=True
+        )
+
+    # ------------------------------------------
+    # RIGHT: MISSING VALUES
+    # ------------------------------------------
+
+    with missing_col:
+
+        st.markdown("#### Missing Values by Variable")
+
+        missing = pd.DataFrame({
+            "Variable": df.columns,
+            "Missing Values": df.isna().sum().values,
+            "Percent Missing": (
+                df.isna().mean().values * 100
+            ).round(2)
+        })
+
+        # Sort from most to least missing
+        missing = missing.sort_values(
+            "Missing Values",
+            ascending=False
+        )
+
+        # Highlight rows with missing values
+        styled_missing = missing.style.apply(
+            highlight_missing,
+            axis=1
+        )
+
+        st.dataframe(
+            styled_missing,
+            width="stretch",
+            height=300,
+            hide_index=True,
+            column_config={
+                "Percent Missing": st.column_config.NumberColumn(
+                    "Percent Missing",
+                    format="%.2f%%"
+                )
+            }
+        )
+
+    st.info(
+        "**Preprocessing Note**: Missing numerical values were imputed using "
+        "the median of each variable. Median imputation was selected "
+        "to reduce the influence of extreme values and skewed distributions."
     )
 
-    st.dataframe(
-        styled_missing,
-        width="stretch",
-        hide_index=True,
-        column_config={
-            "Percent Missing": st.column_config.NumberColumn(
-                "Percent Missing",
-                format="%.2f%%"
-            )
-        }
-    )
 
     # ==========================================
     # EXPLORATORY DATA ANALYSIS

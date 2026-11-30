@@ -1,3 +1,6 @@
+## NOTE: TO RUN DASHBOARD IN BROWSER, ACTIVATE IT FROM THE TERMINAL (DON'T RUN WITH PYTHON ARROW)
+### python -m streamlit run Dashboard\app.py
+
 
 from pathlib import Path
 

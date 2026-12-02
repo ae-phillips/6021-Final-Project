@@ -2,6 +2,7 @@
 ### steps to run dashboard: pip install -r Dashboard/requirements.txt (once)
 ### python -m streamlit run Dashboard\app.py
 
+import pickle
 from pathlib import Path
 
 import numpy as np
@@ -12,6 +13,7 @@ import streamlit as st
 from scipy.stats import gaussian_kde
 
 import models
+import precompute
 
 
 def style_table(dataframe):
@@ -126,24 +128,55 @@ CLEAN_PATH = (
 )
 
 
-# Models train once, then Streamlit reuses the results
+@st.cache_resource(show_spinner=False)
+def load_saved_results():
+    """Model results saved by precompute.py, or None.
+
+    The file is only used if it was made from the current models.py and
+    data; otherwise the app trains the models itself.
+    """
+    if not precompute.RESULTS_PATH.exists():
+        return None
+    try:
+        with open(precompute.RESULTS_PATH, "rb") as f:
+            payload = pickle.load(f)
+    except Exception:
+        return None
+    if payload.get("fingerprint") != precompute.fingerprint():
+        return None
+    return payload["results"]
+
+
+# Use the saved results when available; otherwise train once and cache
 @st.cache_resource(show_spinner=False)
 def get_knn_results(path):
+    saved = load_saved_results()
+    if saved is not None:
+        return saved["knn"]
     return models.run_knn(pd.read_csv(path))
 
 
 @st.cache_resource(show_spinner=False)
 def get_clustering_results(path):
+    saved = load_saved_results()
+    if saved is not None:
+        return saved["clustering"]
     return models.run_clustering(pd.read_csv(path))
 
 
 @st.cache_resource(show_spinner=False)
 def get_linear_results(path):
+    saved = load_saved_results()
+    if saved is not None:
+        return saved["linear"]
     return models.run_linear(pd.read_csv(path))
 
 
 @st.cache_resource(show_spinner=False)
 def get_logistic_results(path):
+    saved = load_saved_results()
+    if saved is not None:
+        return saved["logistic"]
     return models.run_logistic(pd.read_csv(path))
 
 
@@ -451,6 +484,9 @@ def render_logistic(res, key, outcome_label):
 
 @st.cache_resource(show_spinner=False)
 def get_bootstrap_results(path):
+    saved = load_saved_results()
+    if saved is not None:
+        return saved["bootstrap"]
     return models.run_cluster_bootstrap(
         get_clustering_results(path), pd.read_csv(path)
     )
@@ -1027,20 +1063,24 @@ with tab1:
 # ==================================================
 # TRAIN THE MODELS (WITH A PROGRESS BAR)
 # ==================================================
+# Normally the results come from model_results.pkl (see precompute.py)
+# and load instantly, so no bar appears. The bar only shows if that file
+# is missing or out of date and the models have to be trained here.
 # Runs after the EDA tab so it can be read while models train.
-# Each model trains once and is cached, so the bar only appears
-# on the first load after the dashboard starts.
 
 # (label, function, rough seconds it takes on first load)
 MODEL_STEPS = [
     ("linear regression", get_linear_results, 2),
-    ("logistic regression", get_logistic_results, 77),
-    ("KNN", get_knn_results, 40),
+    ("logistic regression", get_logistic_results, 200),
+    ("KNN", get_knn_results, 35),
     ("hierarchical clustering", get_clustering_results, 3),
     ("bootstrap comparison", get_bootstrap_results, 1),
 ]
 
 model_status = get_model_status()
+
+if load_saved_results() is not None:
+    model_status["ready"] = True
 
 if not model_status["ready"]:
 

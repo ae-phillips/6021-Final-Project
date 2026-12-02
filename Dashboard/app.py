@@ -1031,6 +1031,10 @@ with tab1:
             yaxis_title="Number of Respondents"
         )
 
+        # Sleep quality scores are whole numbers, so label whole numbers only
+        if selected_var == "sleep_quality_score":
+            fig_hist.update_xaxes(dtick=1)
+
         st.plotly_chart(fig_hist, width="stretch", theme=None)
 
     # ------------------------------------------
@@ -1420,7 +1424,7 @@ with tab1:
                 "By effect size, "
                 + "; ".join(f"{r.label.lower()} is {r.size} (d = {r.d:+.2f})"
                             for r in bigger.itertuples())
-                + ". The rest are small: real, but modest."
+                + "."
             )
 
 
@@ -2275,9 +2279,7 @@ with tab5:
             f"**Cluster 2** (n = {n_2}, mostly doomscrollers). We "
             f"**bootstrap** each group {boot['n_boot']:,} times "
             "(resampling people with replacement) to get a confidence "
-            "interval for the difference in means on every variable. "
-            "If the interval doesn't include zero, the difference is "
-            "statistically significant."
+            "interval for the difference in means on every variable."
         )
 
         st.caption(

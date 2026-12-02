@@ -499,6 +499,98 @@ def get_model_status():
     return {"ready": False}
 
 
+# ==================================================
+# DOOMSCROLLER BOOTSTRAP (EDA TAB)
+# ==================================================
+# Same method and seed as 01_Kaggle_Cleaning_EDA/sleep_explore.ipynb,
+# so the six numeric outcomes reproduce the notebook's results. Lives in
+# app.py (not models.py) so it doesn't invalidate model_results.pkl.
+
+DOOM_OUTCOMES = {
+    "sleep_hours_per_night": "Sleep Duration (hours)",
+    "sleep_latency_minutes": "Sleep Latency (minutes)",
+    "sleep_quality_score": "Sleep Quality Score",
+    "daytime_fatigue_score": "Daytime Fatigue Score",
+    "number_of_night_wakeups": "Night Wakeups",
+    "weekly_sleep_debt_hours": "Weekly Sleep Debt (hours)",
+    "poor_sleep": "Share With Poor Sleep",
+}
+
+DOOM_COLORS = {
+    "Higher for doomscrollers": "#4477AA",
+    "Higher for non-doomscrollers": "#EE8866",
+    "Not significant": "#94A3B8",
+}
+
+
+@st.cache_data(show_spinner=False)
+def doomscroll_bootstrap(path, n_boot=5000, seed=123):
+    """Bootstrap the difference in means, doomscrollers minus non-doomscrollers."""
+    raw = pd.read_csv(path)
+    raw["poor_sleep"] = (raw["sleep_quality_category"] == "Poor").astype(float)
+
+    rng = np.random.default_rng(seed)
+    rows, boots = [], {}
+
+    for outcome in DOOM_OUTCOMES:
+        doom = raw.loc[raw["doomscroller"] == "Yes", outcome].dropna().to_numpy()
+        non = raw.loc[raw["doomscroller"] == "No", outcome].dropna().to_numpy()
+
+        # Same draw order as the notebook, so its numbers match exactly
+        diffs = np.empty(n_boot)
+        for b in range(n_boot):
+            diffs[b] = (rng.choice(doom, size=len(doom), replace=True).mean()
+                        - rng.choice(non, size=len(non), replace=True).mean())
+
+        # Cohen's d: difference in pooled standard deviations
+        pooled_sd = np.sqrt(((len(doom) - 1) * doom.var(ddof=1)
+                             + (len(non) - 1) * non.var(ddof=1))
+                            / (len(doom) + len(non) - 2))
+        diff = doom.mean() - non.mean()
+
+        rows.append({
+            "variable": outcome,
+            "label": DOOM_OUTCOMES[outcome],
+            "mean_doom": doom.mean(),
+            "mean_non": non.mean(),
+            "n_doom": len(doom),
+            "n_non": len(non),
+            "diff": diff,
+            "d": diff / pooled_sd,
+        })
+        boots[outcome] = diffs
+
+    return pd.DataFrame(rows), pd.DataFrame(boots)
+
+
+def effect_label(d):
+    """Conventional Cohen's d size labels."""
+    size = abs(d)
+    if size < 0.2:
+        return "negligible"
+    if size < 0.5:
+        return "small"
+    if size < 0.8:
+        return "medium"
+    return "large"
+
+
+def plain_difference(variable, diff, mean_non):
+    """The difference in everyday units."""
+    if variable == "sleep_hours_per_night":
+        return f"{diff * 60:+.0f} min of sleep per night"
+    if variable == "sleep_latency_minutes":
+        return f"{diff:+.1f} min to fall asleep ({diff / mean_non:+.0%})"
+    if variable == "weekly_sleep_debt_hours":
+        return f"{diff:+.1f} hrs of sleep debt per week"
+    if variable == "number_of_night_wakeups":
+        return f"{diff:+.2f} wakeups per night"
+    if variable == "poor_sleep":
+        return f"{diff * 100:+.0f} percentage points"
+    return f"{diff:+.2f} points"
+
+
+
 # Variables measured as 0/1, shown as percentages in the bootstrap comparison
 SHARE_VARS = set(models.BINARIES) | {"poor_sleep", "good_sleep"}
 
@@ -680,6 +772,7 @@ tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
 # ==================================================
 
 with tab1:
+
 
     st.header("Dataset Overview")
 
@@ -1058,6 +1151,277 @@ with tab1:
         )
 
         st.plotly_chart(fig_kde, width="stretch", theme=None)
+
+    # ==========================================
+    # DOOMSCROLLER COMPARISON (BOOTSTRAP)
+    # ==========================================
+
+    st.divider()
+    st.header("Doomscrollers vs. Non-Doomscrollers")
+
+    doom_summary, doom_boot = doomscroll_bootstrap(DATA_PATH)
+    doom_summary = doom_summary.copy()
+    n_doom_people = int((df["doomscroller"] == "Yes").sum())
+    n_non_people = int((df["doomscroller"] == "No").sum())
+
+    st.write(
+        f"Do the **{n_doom_people} doomscrollers** really sleep differently "
+        f"from the **{n_non_people} non-doomscrollers**, or could the gaps in "
+        "the EDA charts be chance? We **bootstrap** each group 5,000 times "
+        "(resampling people with replacement) to get a confidence interval "
+        "for the difference in means on seven sleep outcomes. If the "
+        "interval doesn't include zero, the difference is statistically "
+        "significant."
+    )
+
+    st.caption(
+        "Doomscrollers also differ in other ways (for example, more bedtime "
+        "screen time), so these gaps show an association with doomscrolling, "
+        "not proof that it causes worse sleep. Uses the full survey "
+        "(1,000 people); sleep quality score is missing for 40. This uses the "
+        "self-reported doomscroller label, unlike the cluster comparison in "
+        "Model 4, which uses groups the model found on its own."
+    )
+
+    doom_adjust = st.toggle(
+        "Adjust for multiple comparisons (Bonferroni)",
+        key="doom_bonferroni",
+        help=(
+            f"With {len(doom_summary)} comparisons, one could look significant "
+            "by chance. Bonferroni widens every interval to a "
+            f"{1 - 0.05 / len(doom_summary):.1%} level to guard against this."
+        )
+    )
+
+    doom_alpha = 0.05 / len(doom_summary) if doom_adjust else 0.05
+    doom_level = f"{1 - doom_alpha:.1%}" if doom_adjust else "95%"
+
+    doom_summary["lo"] = doom_boot.quantile(doom_alpha / 2).to_numpy()
+    doom_summary["hi"] = doom_boot.quantile(1 - doom_alpha / 2).to_numpy()
+    doom_summary["significant"] = (doom_summary["lo"] > 0) | (doom_summary["hi"] < 0)
+    doom_summary["result"] = np.select(
+        [doom_summary["significant"] & (doom_summary["diff"] > 0),
+         doom_summary["significant"] & (doom_summary["diff"] < 0)],
+        ["Higher for doomscrollers", "Higher for non-doomscrollers"],
+        default="Not significant"
+    )
+    doom_summary["size"] = doom_summary["d"].map(effect_label)
+    doom_summary["plain"] = [
+        plain_difference(v, d, m)
+        for v, d, m in zip(doom_summary["variable"], doom_summary["diff"],
+                           doom_summary["mean_non"])
+    ]
+
+    largest = doom_summary.loc[doom_summary["d"].abs().idxmax()]
+
+    # ------------------------------------------
+    # HEADLINE NUMBERS
+    # ------------------------------------------
+
+    d1, d2, d3, d4 = st.columns(4)
+
+    d1.metric("Outcomes Compared", len(doom_summary), border=True)
+    d2.metric(
+        "Significant Differences",
+        f"{int(doom_summary['significant'].sum())} of {len(doom_summary)}",
+        help=f"Confidence intervals at the {doom_level} level that exclude zero.",
+        border=True
+    )
+    d3.metric(
+        "Largest Effect",
+        f"d = {largest['d']:.2f}",
+        help=(
+            f"{largest['label']}: a {largest['size']} effect. Cohen's d is the "
+            "difference in standard deviations (0.2 small, 0.5 medium, "
+            "0.8 large)."
+        ),
+        border=True
+    )
+    d4.metric("Bootstrap Resamples", "5,000", border=True)
+
+    # ------------------------------------------
+    # POOR SLEEP SHARE  |  EFFECT SIZES
+    # ------------------------------------------
+
+    poor = doom_summary.set_index("variable").loc["poor_sleep"]
+
+    share_left, share_right = st.columns(2, gap="medium")
+
+    with share_left:
+
+        st.subheader("Share With Poor Sleep")
+
+        fig_poor = go.Figure(go.Bar(
+            x=["Doomscrollers", "Non-Doomscrollers"],
+            y=[poor["mean_doom"], poor["mean_non"]],
+            marker_color=["#4477AA", "#EE8866"],
+            text=[f"{poor['mean_doom']:.0%}", f"{poor['mean_non']:.0%}"],
+            textposition="outside",
+            textfont_size=16
+        ))
+        fig_poor.update_yaxes(
+            tickformat=".0%",
+            range=[0, max(poor["mean_doom"], poor["mean_non"]) * 1.25]
+        )
+        fig_poor.update_layout(
+            **CHART_LAYOUT,
+            height=420,
+            title="Share Reporting Poor Sleep Quality",
+            yaxis_title="Share of Group"
+        )
+
+        st.plotly_chart(fig_poor, width="stretch", theme=None)
+
+        st.caption(
+            f"Difference: {poor['plain']} ({doom_level} CI "
+            f"{poor['lo'] * 100:+.0f} to {poor['hi'] * 100:+.0f} points)."
+        )
+
+    with share_right:
+
+        st.subheader("How Big Are the Differences?")
+
+        sized = doom_summary.reindex(
+            doom_summary["d"].abs().sort_values().index
+        )
+
+        fig_d = go.Figure(go.Bar(
+            x=sized["d"],
+            y=sized["label"],
+            orientation="h",
+            marker_color=[DOOM_COLORS[r] for r in sized["result"]],
+            text=[f"{d:+.2f} ({s})" for d, s in zip(sized["d"], sized["size"])],
+            textposition="outside",
+            hovertemplate="%{y}<br>d = %{x:.2f}<extra></extra>"
+        ))
+        for edge in [-0.8, -0.5, -0.2, 0.2, 0.5, 0.8]:
+            fig_d.add_vline(x=edge, line_dash="dot", line_color="#CBD5E1", line_width=1)
+        fig_d.add_vline(x=0, line_color="#253247", line_width=1)
+        limit = max(1.2, float(sized["d"].abs().max()) * 1.7)
+        fig_d.update_xaxes(range=[-limit, limit])
+        fig_d.update_traces(cliponaxis=False)
+        fig_d.update_layout(
+            **CHART_LAYOUT,
+            height=420,
+            title="Effect Size (Cohen's d)",
+            xaxis_title="Difference (pooled standard deviations)"
+        )
+
+        st.plotly_chart(fig_d, width="stretch", theme=None)
+
+        st.caption(
+            "Dotted lines mark small (0.2), medium (0.5) and large (0.8) "
+            "effects. Blue means higher for doomscrollers, orange higher for "
+            "non-doomscrollers."
+        )
+
+    # ------------------------------------------
+    # CONFIDENCE INTERVALS, ONE PER OUTCOME
+    # ------------------------------------------
+
+    st.subheader("Difference in Means With Confidence Intervals")
+
+    numeric = doom_summary[doom_summary["variable"] != "poor_sleep"]
+
+    for start in range(0, len(numeric), 3):
+        ci_cols = st.columns(3, gap="medium")
+        for col, (_, row) in zip(ci_cols, numeric.iloc[start:start + 3].iterrows()):
+            with col:
+                color = DOOM_COLORS[row["result"]]
+                fig_ci = go.Figure(go.Scatter(
+                    x=[row["diff"]],
+                    y=[""],
+                    mode="markers",
+                    marker=dict(color=color, size=13),
+                    error_x=dict(
+                        type="data",
+                        symmetric=False,
+                        array=[row["hi"] - row["diff"]],
+                        arrayminus=[row["diff"] - row["lo"]],
+                        color=color,
+                        thickness=3,
+                        width=8
+                    ),
+                    hovertemplate=(
+                        f"Difference: {row['diff']:.2f}<br>"
+                        f"CI: {row['lo']:.2f} to {row['hi']:.2f}<extra></extra>"
+                    )
+                ))
+                fig_ci.add_vline(x=0, line_dash="dash", line_color="#64748B")
+                span = max(abs(row["lo"]), abs(row["hi"])) * 1.25
+                fig_ci.update_xaxes(range=[-span, span])
+                fig_ci.update_layout(
+                    **{k: v for k, v in CHART_LAYOUT.items() if k != "margin"},
+                    height=200,
+                    margin=dict(l=20, r=20, t=60, b=40),
+                    title=dict(
+                        text=f"{row['label']}<br><sup>{row['plain']}</sup>",
+                        font_size=14
+                    ),
+                    showlegend=False
+                )
+                st.plotly_chart(fig_ci, width="stretch", theme=None)
+
+    st.caption(
+        f"Dots are the observed difference (doomscrollers minus "
+        f"non-doomscrollers); bars are the {doom_level} bootstrap confidence "
+        "interval. The dashed line is no difference. Each chart has its own "
+        "scale and units."
+    )
+
+    # ------------------------------------------
+    # RESULTS TABLE  |  TAKEAWAY
+    # ------------------------------------------
+
+    table_left, table_right = st.columns([3, 2], gap="medium")
+
+    def fmt_doom(value, variable):
+        return f"{value:.0%}" if variable == "poor_sleep" else f"{value:.2f}"
+
+    with table_left:
+
+        st.subheader("All Results")
+
+        doom_table = pd.DataFrame({
+            "Outcome": doom_summary["label"],
+            "Doomscrollers": [fmt_doom(v, k) for v, k in zip(doom_summary["mean_doom"], doom_summary["variable"])],
+            "Non-Doomscrollers": [fmt_doom(v, k) for v, k in zip(doom_summary["mean_non"], doom_summary["variable"])],
+            "Difference": doom_summary["plain"],
+            "CI": [
+                f"{lo * 100:+.0f} to {hi * 100:+.0f} pts" if k == "poor_sleep"
+                else f"{lo:+.2f} to {hi:+.2f}"
+                for lo, hi, k in zip(doom_summary["lo"], doom_summary["hi"], doom_summary["variable"])
+            ],
+            "Cohen's d": [f"{d:+.2f} ({s})" for d, s in zip(doom_summary["d"], doom_summary["size"])],
+            "Significant": np.where(doom_summary["significant"], "Yes", "No"),
+        })
+
+        st.dataframe(style_table(doom_table), width="stretch", hide_index=True)
+
+    with table_right:
+
+        st.subheader("Takeaway")
+
+        s = doom_summary.set_index("variable")
+        n_sig = int(doom_summary["significant"].sum())
+
+        st.info(
+            f"**{n_sig} of {len(doom_summary)}** outcomes differ significantly. "
+            f"Doomscrollers get about **{abs(s.loc['sleep_hours_per_night', 'diff']) * 60:.0f} "
+            f"fewer minutes** of sleep a night, take "
+            f"**{s.loc['sleep_latency_minutes', 'diff']:.0f} minutes longer** to "
+            f"fall asleep, and are more likely to report Poor sleep "
+            f"({poor['mean_doom']:.0%} vs. {poor['mean_non']:.0%})."
+        )
+
+        bigger = doom_summary[doom_summary["size"].isin(["medium", "large"])]
+        if len(bigger):
+            st.caption(
+                "By effect size, "
+                + "; ".join(f"{r.label.lower()} is {r.size} (d = {r.d:+.2f})"
+                            for r in bigger.itertuples())
+                + ". The rest are small: real, but modest."
+            )
 
 
 # ==================================================

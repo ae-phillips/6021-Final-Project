@@ -51,6 +51,12 @@ OUTCOMES = ["sleep_quality_category", "sleep_quality_score", "weekly_sleep_debt_
 
 QUALITY_ORDER = ["Poor", "Fair", "Good"]
 
+# Parallel workers for the grid searches. Kept small because each worker
+# is a separate Python process with its own memory, and the hosted app
+# (Streamlit Community Cloud) has a tight memory limit. Results are the
+# same for any value; only the speed changes.
+N_JOBS = 2
+
 BINARIES = [
     "uses_night_mode",
     "keeps_phone_in_bedroom",
@@ -172,7 +178,7 @@ def _knn_search(X_train, y_train, numerics, categoricals):
                   "knn__weights": ["uniform", "distance"]}
     cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=6021)
 
-    grid = GridSearchCV(pipe, param_grid, cv=cv, scoring="accuracy", n_jobs=-1)
+    grid = GridSearchCV(pipe, param_grid, cv=cv, scoring="accuracy", n_jobs=N_JOBS)
     grid.fit(X_train, y_train)
     return grid
 
@@ -534,13 +540,13 @@ def run_logistic(sleep):
                       ("model", OneVsRestClassifier(LogisticRegression(
                           penalty="l1", solver="liblinear", max_iter=5000,
                           random_state=123)))]),
-            {"model__estimator__C": c_grid}, cv=cv5, scoring="neg_log_loss", n_jobs=-1),
+            {"model__estimator__C": c_grid}, cv=cv5, scoring="neg_log_loss", n_jobs=N_JOBS),
         "Multinomial": GridSearchCV(
             Pipeline([("transformers", clone(prep)),
                       ("model", LogisticRegression(
                           penalty="l1", solver="saga", max_iter=10000,
                           random_state=123))]),
-            {"model__C": c_grid}, cv=cv5, scoring="neg_log_loss", n_jobs=-1),
+            {"model__C": c_grid}, cv=cv5, scoring="neg_log_loss", n_jobs=N_JOBS),
     }
 
     results["quality"] = {
@@ -571,13 +577,13 @@ def run_logistic(sleep):
                       ("model", OneVsRestClassifier(LogisticRegression(
                           C=0.15, solver="saga", penalty="l1", max_iter=5000,
                           random_state=123)))]),
-            {"model__estimator__C": c_grid}, cv=cv, scoring="neg_log_loss", n_jobs=-1),
+            {"model__estimator__C": c_grid}, cv=cv, scoring="neg_log_loss", n_jobs=N_JOBS),
         "Multinomial": GridSearchCV(
             Pipeline([("transformers", clone(prep)),
                       ("model", LogisticRegression(
                           C=0.1, solver="saga", penalty="l1", max_iter=5000,
                           random_state=123))]),
-            {"model__C": c_grid}, cv=cv, scoring="neg_log_loss", n_jobs=-1),
+            {"model__C": c_grid}, cv=cv, scoring="neg_log_loss", n_jobs=N_JOBS),
     }
 
     results["hours"] = {

@@ -1,6 +1,8 @@
 ## NOTE: TO RUN DASHBOARD IN BROWSER, ACTIVATE IT FROM THE TERMINAL (DON'T RUN WITH PYTHON ARROW)
+### steps to run dashboard: pip install -r Dashboard/requirements.txt (once)
 ### python -m streamlit run Dashboard\app.py
 
+import pickle
 from pathlib import Path
 
 import numpy as np
@@ -11,6 +13,7 @@ import streamlit as st
 from scipy.stats import gaussian_kde
 
 import models
+import precompute
 
 
 def style_table(dataframe):
@@ -125,24 +128,55 @@ CLEAN_PATH = (
 )
 
 
-# Models train once, then Streamlit reuses the results
+@st.cache_resource(show_spinner=False)
+def load_saved_results():
+    """Model results saved by precompute.py, or None.
+
+    The file is only used if it was made from the current models.py and
+    data; otherwise the app trains the models itself.
+    """
+    if not precompute.RESULTS_PATH.exists():
+        return None
+    try:
+        with open(precompute.RESULTS_PATH, "rb") as f:
+            payload = pickle.load(f)
+    except Exception:
+        return None
+    if payload.get("fingerprint") != precompute.fingerprint():
+        return None
+    return payload["results"]
+
+
+# Use the saved results when available; otherwise train once and cache
 @st.cache_resource(show_spinner=False)
 def get_knn_results(path):
+    saved = load_saved_results()
+    if saved is not None:
+        return saved["knn"]
     return models.run_knn(pd.read_csv(path))
 
 
 @st.cache_resource(show_spinner=False)
 def get_clustering_results(path):
+    saved = load_saved_results()
+    if saved is not None:
+        return saved["clustering"]
     return models.run_clustering(pd.read_csv(path))
 
 
 @st.cache_resource(show_spinner=False)
 def get_linear_results(path):
+    saved = load_saved_results()
+    if saved is not None:
+        return saved["linear"]
     return models.run_linear(pd.read_csv(path))
 
 
 @st.cache_resource(show_spinner=False)
 def get_logistic_results(path):
+    saved = load_saved_results()
+    if saved is not None:
+        return saved["logistic"]
     return models.run_logistic(pd.read_csv(path))
 
 
@@ -450,6 +484,9 @@ def render_logistic(res, key, outcome_label):
 
 @st.cache_resource(show_spinner=False)
 def get_bootstrap_results(path):
+    saved = load_saved_results()
+    if saved is not None:
+        return saved["bootstrap"]
     return models.run_cluster_bootstrap(
         get_clustering_results(path), pd.read_csv(path)
     )
@@ -460,6 +497,98 @@ def get_model_status():
     """Shared flag: once every model is trained and cached, skip the
     progress bar so it doesn't flash on later page loads."""
     return {"ready": False}
+
+
+# ==================================================
+# DOOMSCROLLER BOOTSTRAP (EDA TAB)
+# ==================================================
+# Same method and seed as 01_Kaggle_Cleaning_EDA/sleep_explore.ipynb,
+# so the six numeric outcomes reproduce the notebook's results. Lives in
+# app.py (not models.py) so it doesn't invalidate model_results.pkl.
+
+DOOM_OUTCOMES = {
+    "sleep_hours_per_night": "Sleep Duration (hours)",
+    "sleep_latency_minutes": "Sleep Latency (minutes)",
+    "sleep_quality_score": "Sleep Quality Score",
+    "daytime_fatigue_score": "Daytime Fatigue Score",
+    "number_of_night_wakeups": "Night Wakeups",
+    "weekly_sleep_debt_hours": "Weekly Sleep Debt (hours)",
+    "poor_sleep": "Share With Poor Sleep",
+}
+
+DOOM_COLORS = {
+    "Higher for doomscrollers": "#4477AA",
+    "Higher for non-doomscrollers": "#EE8866",
+    "Not significant": "#94A3B8",
+}
+
+
+@st.cache_data(show_spinner=False)
+def doomscroll_bootstrap(path, n_boot=5000, seed=123):
+    """Bootstrap the difference in means, doomscrollers minus non-doomscrollers."""
+    raw = pd.read_csv(path)
+    raw["poor_sleep"] = (raw["sleep_quality_category"] == "Poor").astype(float)
+
+    rng = np.random.default_rng(seed)
+    rows, boots = [], {}
+
+    for outcome in DOOM_OUTCOMES:
+        doom = raw.loc[raw["doomscroller"] == "Yes", outcome].dropna().to_numpy()
+        non = raw.loc[raw["doomscroller"] == "No", outcome].dropna().to_numpy()
+
+        # Same draw order as the notebook, so its numbers match exactly
+        diffs = np.empty(n_boot)
+        for b in range(n_boot):
+            diffs[b] = (rng.choice(doom, size=len(doom), replace=True).mean()
+                        - rng.choice(non, size=len(non), replace=True).mean())
+
+        # Cohen's d: difference in pooled standard deviations
+        pooled_sd = np.sqrt(((len(doom) - 1) * doom.var(ddof=1)
+                             + (len(non) - 1) * non.var(ddof=1))
+                            / (len(doom) + len(non) - 2))
+        diff = doom.mean() - non.mean()
+
+        rows.append({
+            "variable": outcome,
+            "label": DOOM_OUTCOMES[outcome],
+            "mean_doom": doom.mean(),
+            "mean_non": non.mean(),
+            "n_doom": len(doom),
+            "n_non": len(non),
+            "diff": diff,
+            "d": diff / pooled_sd,
+        })
+        boots[outcome] = diffs
+
+    return pd.DataFrame(rows), pd.DataFrame(boots)
+
+
+def effect_label(d):
+    """Conventional Cohen's d size labels."""
+    size = abs(d)
+    if size < 0.2:
+        return "negligible"
+    if size < 0.5:
+        return "small"
+    if size < 0.8:
+        return "medium"
+    return "large"
+
+
+def plain_difference(variable, diff, mean_non):
+    """The difference in everyday units."""
+    if variable == "sleep_hours_per_night":
+        return f"{diff * 60:+.0f} min of sleep per night"
+    if variable == "sleep_latency_minutes":
+        return f"{diff:+.1f} min to fall asleep ({diff / mean_non:+.0%})"
+    if variable == "weekly_sleep_debt_hours":
+        return f"{diff:+.1f} hrs of sleep debt per week"
+    if variable == "number_of_night_wakeups":
+        return f"{diff:+.2f} wakeups per night"
+    if variable == "poor_sleep":
+        return f"{diff * 100:+.0f} percentage points"
+    return f"{diff:+.2f} points"
+
 
 
 # Variables measured as 0/1, shown as percentages in the bootstrap comparison
@@ -643,6 +772,7 @@ tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
 # ==================================================
 
 with tab1:
+
 
     st.header("Dataset Overview")
 
@@ -901,6 +1031,10 @@ with tab1:
             yaxis_title="Number of Respondents"
         )
 
+        # Sleep quality scores are whole numbers, so label whole numbers only
+        if selected_var == "sleep_quality_score":
+            fig_hist.update_xaxes(dtick=1)
+
         st.plotly_chart(fig_hist, width="stretch", theme=None)
 
     # ------------------------------------------
@@ -1022,24 +1156,299 @@ with tab1:
 
         st.plotly_chart(fig_kde, width="stretch", theme=None)
 
+    # ==========================================
+    # DOOMSCROLLER COMPARISON (BOOTSTRAP)
+    # ==========================================
+
+    st.divider()
+    st.header("Doomscrollers vs. Non-Doomscrollers")
+
+    doom_summary, doom_boot = doomscroll_bootstrap(DATA_PATH)
+    doom_summary = doom_summary.copy()
+    n_doom_people = int((df["doomscroller"] == "Yes").sum())
+    n_non_people = int((df["doomscroller"] == "No").sum())
+
+    st.write(
+        f"Do the **{n_doom_people} doomscrollers** really sleep differently "
+        f"from the **{n_non_people} non-doomscrollers**, or could the gaps in "
+        "the EDA charts be chance? We **bootstrap** each group 5,000 times "
+        "(resampling people with replacement) to get a confidence interval "
+        "for the difference in means on seven sleep outcomes. If the "
+        "interval doesn't include zero, the difference is statistically "
+        "significant."
+    )
+
+    st.caption(
+        "Doomscrollers also differ in other ways (for example, more bedtime "
+        "screen time), so these gaps show an association with doomscrolling, "
+        "not proof that it causes worse sleep. Uses the full survey "
+        "(1,000 people); sleep quality score is missing for 40. This uses the "
+        "self-reported doomscroller label, unlike the cluster comparison in "
+        "Model 4, which uses groups the model found on its own."
+    )
+
+    doom_adjust = st.toggle(
+        "Adjust for multiple comparisons (Bonferroni)",
+        key="doom_bonferroni",
+        help=(
+            f"With {len(doom_summary)} comparisons, one could look significant "
+            "by chance. Bonferroni widens every interval to a "
+            f"{1 - 0.05 / len(doom_summary):.1%} level to guard against this."
+        )
+    )
+
+    doom_alpha = 0.05 / len(doom_summary) if doom_adjust else 0.05
+    doom_level = f"{1 - doom_alpha:.1%}" if doom_adjust else "95%"
+
+    doom_summary["lo"] = doom_boot.quantile(doom_alpha / 2).to_numpy()
+    doom_summary["hi"] = doom_boot.quantile(1 - doom_alpha / 2).to_numpy()
+    doom_summary["significant"] = (doom_summary["lo"] > 0) | (doom_summary["hi"] < 0)
+    doom_summary["result"] = np.select(
+        [doom_summary["significant"] & (doom_summary["diff"] > 0),
+         doom_summary["significant"] & (doom_summary["diff"] < 0)],
+        ["Higher for doomscrollers", "Higher for non-doomscrollers"],
+        default="Not significant"
+    )
+    doom_summary["size"] = doom_summary["d"].map(effect_label)
+    doom_summary["plain"] = [
+        plain_difference(v, d, m)
+        for v, d, m in zip(doom_summary["variable"], doom_summary["diff"],
+                           doom_summary["mean_non"])
+    ]
+
+    largest = doom_summary.loc[doom_summary["d"].abs().idxmax()]
+
+    # ------------------------------------------
+    # HEADLINE NUMBERS
+    # ------------------------------------------
+
+    d1, d2, d3, d4 = st.columns(4)
+
+    d1.metric("Outcomes Compared", len(doom_summary), border=True)
+    d2.metric(
+        "Significant Differences",
+        f"{int(doom_summary['significant'].sum())} of {len(doom_summary)}",
+        help=f"Confidence intervals at the {doom_level} level that exclude zero.",
+        border=True
+    )
+    d3.metric(
+        "Largest Effect",
+        f"d = {largest['d']:.2f}",
+        help=(
+            f"{largest['label']}: a {largest['size']} effect. Cohen's d is the "
+            "difference in standard deviations (0.2 small, 0.5 medium, "
+            "0.8 large)."
+        ),
+        border=True
+    )
+    d4.metric("Bootstrap Resamples", "5,000", border=True)
+
+    # ------------------------------------------
+    # POOR SLEEP SHARE  |  EFFECT SIZES
+    # ------------------------------------------
+
+    poor = doom_summary.set_index("variable").loc["poor_sleep"]
+
+    share_left, share_right = st.columns(2, gap="medium")
+
+    with share_left:
+
+        st.subheader("Share With Poor Sleep")
+
+        fig_poor = go.Figure(go.Bar(
+            x=["Doomscrollers", "Non-Doomscrollers"],
+            y=[poor["mean_doom"], poor["mean_non"]],
+            marker_color=["#4477AA", "#EE8866"],
+            text=[f"{poor['mean_doom']:.0%}", f"{poor['mean_non']:.0%}"],
+            textposition="outside",
+            textfont_size=16
+        ))
+        fig_poor.update_yaxes(
+            tickformat=".0%",
+            range=[0, max(poor["mean_doom"], poor["mean_non"]) * 1.25]
+        )
+        fig_poor.update_layout(
+            **CHART_LAYOUT,
+            height=420,
+            title="Share Reporting Poor Sleep Quality",
+            yaxis_title="Share of Group"
+        )
+
+        st.plotly_chart(fig_poor, width="stretch", theme=None)
+
+        st.caption(
+            f"Difference: {poor['plain']} ({doom_level} CI "
+            f"{poor['lo'] * 100:+.0f} to {poor['hi'] * 100:+.0f} points)."
+        )
+
+    with share_right:
+
+        st.subheader("How Big Are the Differences?")
+
+        sized = doom_summary.reindex(
+            doom_summary["d"].abs().sort_values().index
+        )
+
+        fig_d = go.Figure(go.Bar(
+            x=sized["d"],
+            y=sized["label"],
+            orientation="h",
+            marker_color=[DOOM_COLORS[r] for r in sized["result"]],
+            text=[f"{d:+.2f} ({s})" for d, s in zip(sized["d"], sized["size"])],
+            textposition="outside",
+            hovertemplate="%{y}<br>d = %{x:.2f}<extra></extra>"
+        ))
+        for edge in [-0.8, -0.5, -0.2, 0.2, 0.5, 0.8]:
+            fig_d.add_vline(x=edge, line_dash="dot", line_color="#CBD5E1", line_width=1)
+        fig_d.add_vline(x=0, line_color="#253247", line_width=1)
+        limit = max(1.2, float(sized["d"].abs().max()) * 1.7)
+        fig_d.update_xaxes(range=[-limit, limit])
+        fig_d.update_traces(cliponaxis=False)
+        fig_d.update_layout(
+            **CHART_LAYOUT,
+            height=420,
+            title="Effect Size (Cohen's d)",
+            xaxis_title="Difference (pooled standard deviations)"
+        )
+
+        st.plotly_chart(fig_d, width="stretch", theme=None)
+
+        st.caption(
+            "Dotted lines mark small (0.2), medium (0.5) and large (0.8) "
+            "effects. Blue means higher for doomscrollers, orange higher for "
+            "non-doomscrollers."
+        )
+
+    # ------------------------------------------
+    # CONFIDENCE INTERVALS, ONE PER OUTCOME
+    # ------------------------------------------
+
+    st.subheader("Difference in Means With Confidence Intervals")
+
+    numeric = doom_summary[doom_summary["variable"] != "poor_sleep"]
+
+    for start in range(0, len(numeric), 3):
+        ci_cols = st.columns(3, gap="medium")
+        for col, (_, row) in zip(ci_cols, numeric.iloc[start:start + 3].iterrows()):
+            with col:
+                color = DOOM_COLORS[row["result"]]
+                fig_ci = go.Figure(go.Scatter(
+                    x=[row["diff"]],
+                    y=[""],
+                    mode="markers",
+                    marker=dict(color=color, size=13),
+                    error_x=dict(
+                        type="data",
+                        symmetric=False,
+                        array=[row["hi"] - row["diff"]],
+                        arrayminus=[row["diff"] - row["lo"]],
+                        color=color,
+                        thickness=3,
+                        width=8
+                    ),
+                    hovertemplate=(
+                        f"Difference: {row['diff']:.2f}<br>"
+                        f"CI: {row['lo']:.2f} to {row['hi']:.2f}<extra></extra>"
+                    )
+                ))
+                fig_ci.add_vline(x=0, line_dash="dash", line_color="#64748B")
+                span = max(abs(row["lo"]), abs(row["hi"])) * 1.25
+                fig_ci.update_xaxes(range=[-span, span])
+                fig_ci.update_layout(
+                    **{k: v for k, v in CHART_LAYOUT.items() if k != "margin"},
+                    height=200,
+                    margin=dict(l=20, r=20, t=60, b=40),
+                    title=dict(
+                        text=f"{row['label']}<br><sup>{row['plain']}</sup>",
+                        font_size=14
+                    ),
+                    showlegend=False
+                )
+                st.plotly_chart(fig_ci, width="stretch", theme=None)
+
+    st.caption(
+        f"Dots are the observed difference (doomscrollers minus "
+        f"non-doomscrollers); bars are the {doom_level} bootstrap confidence "
+        "interval. The dashed line is no difference. Each chart has its own "
+        "scale and units."
+    )
+
+    # ------------------------------------------
+    # RESULTS TABLE  |  TAKEAWAY
+    # ------------------------------------------
+
+    table_left, table_right = st.columns([3, 2], gap="medium")
+
+    def fmt_doom(value, variable):
+        return f"{value:.0%}" if variable == "poor_sleep" else f"{value:.2f}"
+
+    with table_left:
+
+        st.subheader("All Results")
+
+        doom_table = pd.DataFrame({
+            "Outcome": doom_summary["label"],
+            "Doomscrollers": [fmt_doom(v, k) for v, k in zip(doom_summary["mean_doom"], doom_summary["variable"])],
+            "Non-Doomscrollers": [fmt_doom(v, k) for v, k in zip(doom_summary["mean_non"], doom_summary["variable"])],
+            "Difference": doom_summary["plain"],
+            "CI": [
+                f"{lo * 100:+.0f} to {hi * 100:+.0f} pts" if k == "poor_sleep"
+                else f"{lo:+.2f} to {hi:+.2f}"
+                for lo, hi, k in zip(doom_summary["lo"], doom_summary["hi"], doom_summary["variable"])
+            ],
+            "Cohen's d": [f"{d:+.2f} ({s})" for d, s in zip(doom_summary["d"], doom_summary["size"])],
+            "Significant": np.where(doom_summary["significant"], "Yes", "No"),
+        })
+
+        st.dataframe(style_table(doom_table), width="stretch", hide_index=True)
+
+    with table_right:
+
+        st.subheader("Takeaway")
+
+        s = doom_summary.set_index("variable")
+        n_sig = int(doom_summary["significant"].sum())
+
+        st.info(
+            f"**{n_sig} of {len(doom_summary)}** outcomes differ significantly. "
+            f"Doomscrollers get about **{abs(s.loc['sleep_hours_per_night', 'diff']) * 60:.0f} "
+            f"fewer minutes** of sleep a night, take "
+            f"**{s.loc['sleep_latency_minutes', 'diff']:.0f} minutes longer** to "
+            f"fall asleep, and are more likely to report Poor sleep "
+            f"({poor['mean_doom']:.0%} vs. {poor['mean_non']:.0%})."
+        )
+
+        bigger = doom_summary[doom_summary["size"].isin(["medium", "large"])]
+        if len(bigger):
+            st.caption(
+                "By effect size, "
+                + "; ".join(f"{r.label.lower()} is {r.size} (d = {r.d:+.2f})"
+                            for r in bigger.itertuples())
+                + "."
+            )
+
 
 # ==================================================
 # TRAIN THE MODELS (WITH A PROGRESS BAR)
 # ==================================================
+# Normally the results come from model_results.pkl (see precompute.py)
+# and load instantly, so no bar appears. The bar only shows if that file
+# is missing or out of date and the models have to be trained here.
 # Runs after the EDA tab so it can be read while models train.
-# Each model trains once and is cached, so the bar only appears
-# on the first load after the dashboard starts.
 
 # (label, function, rough seconds it takes on first load)
 MODEL_STEPS = [
     ("linear regression", get_linear_results, 2),
-    ("logistic regression", get_logistic_results, 77),
-    ("KNN", get_knn_results, 40),
+    ("logistic regression", get_logistic_results, 200),
+    ("KNN", get_knn_results, 35),
     ("hierarchical clustering", get_clustering_results, 3),
     ("bootstrap comparison", get_bootstrap_results, 1),
 ]
 
 model_status = get_model_status()
+
+if load_saved_results() is not None:
+    model_status["ready"] = True
 
 if not model_status["ready"]:
 
@@ -1607,270 +2016,257 @@ with tab5:
 
     hc = get_clustering_results(CLEAN_PATH)
 
-    sizes = hc["sizes"]
-    profile = hc["profile"]
-    cluster_names = {
-        c: f"Cluster {c} (n = {sizes[c]})" for c in sizes.index
-    }
-
-    # ------------------------------------------
-    # HEADLINE NUMBERS
-    # ------------------------------------------
-
-    h1, h2, h3, h4 = st.columns(4)
-
-    h1.metric("Clusters", len(sizes), border=True)
-    h2.metric("Cluster 1 Size", sizes[1], border=True)
-    h3.metric("Cluster 2 Size", sizes[2], border=True)
-    h4.metric(
-        "Silhouette Score",
-        f"{hc['silhouette']:.2f}",
-        help=(
-            "How cleanly the clusters separate, from -1 to 1. "
-            "Values near 0 mean the groups overlap a lot."
-        ),
-        border=True
+    sub_clusters, sub_boot = st.tabs(
+        ["Cluster Results", "Bootstrap Comparison"]
     )
 
-    # ------------------------------------------
-    # DENDROGRAM  |  SILHOUETTE VS K
-    # ------------------------------------------
+    # ==========================================
+    # CLUSTER RESULTS
+    # ==========================================
 
-    tree_left, tree_right = st.columns([3, 2], gap="medium")
+    with sub_clusters:
 
-    with tree_left:
-
-        st.subheader("The Cluster Tree")
-
-
-        fig_tree = go.Figure()
-
-        for xs, ys in zip(hc["dendro_icoord"], hc["dendro_dcoord"]):
-            fig_tree.add_trace(
-                go.Scatter(
-                    x=xs,
-                    y=ys,
-                    mode="lines",
-                    line=dict(color="#4477AA", width=1.5),
-                    hoverinfo="skip",
-                    showlegend=False
-                )
-            )
-
-        # Height where the tree splits into 2 clusters
-        cut_height = sorted(max(d) for d in hc["dendro_dcoord"])[-2:]
-        fig_tree.add_hline(
-            y=sum(cut_height) / 2,
-            line_dash="dash",
-            line_color="#EE8866",
-            annotation_text="Cut into 2 clusters",
-            annotation_position="top right"
-        )
-
-        fig_tree.update_layout(
-            **CHART_LAYOUT,
-            height=420,
-            title="Dendrogram (top 30 branches)",
-            xaxis=dict(showticklabels=False, title="People (grouped)"),
-            yaxis_title="Gower Dissimilarity"
-        )
-
-        st.plotly_chart(fig_tree, width="stretch", theme=None)
-
-    with tree_right:
-
-        st.subheader("Why 2 Clusters?")
-
-        sil = hc["silhouettes"]
-
-        fig_sil = px.line(
-            sil,
-            x="K",
-            y="silhouette",
-            markers=True,
-            labels={"K": "Number of Clusters", "silhouette": "Average Silhouette"},
-            title="Silhouette Score vs. Number of Clusters"
-        )
-        fig_sil.update_traces(line_color="#4477AA")
-        fig_sil.add_vline(x=2, line_dash="dash", line_color="#64748B")
-        fig_sil.update_xaxes(dtick=1)
-        fig_sil.update_layout(**CHART_LAYOUT, height=420)
-
-        st.plotly_chart(fig_sil, width="stretch", theme=None)
-
-    # ------------------------------------------
-    # WHAT SEPARATES THE CLUSTERS  |  SLEEP QUALITY
-    # ------------------------------------------
-
-    sep_left, sep_right = st.columns(2, gap="medium")
-
-    with sep_left:
-
-        st.subheader("What Separates the Clusters")
-
-        top_diff = profile["std_diff"].head(10).iloc[::-1].rename("std_diff").reset_index()
-        top_diff.columns = ["variable", "std_diff"]
-        top_diff["label"] = top_diff["variable"].str.replace("_", " ").str.title()
-        top_diff["direction"] = np.where(
-            top_diff["std_diff"] > 0, "Higher in Cluster 2", "Higher in Cluster 1"
-        )
-
-        fig_sep = px.bar(
-            top_diff,
-            x="std_diff",
-            y="label",
-            orientation="h",
-            color="direction",
-            color_discrete_map={
-                "Higher in Cluster 2": CLUSTER_COLORS[2],
-                "Higher in Cluster 1": CLUSTER_COLORS[1]
-            },
-            labels={
-                "std_diff": "Difference (standard deviations)",
-                "label": "",
-                "direction": ""
-            },
-            title="Top 10 Differences Between Clusters"
-        )
-
-        # Keep bars sorted by size (largest at top), not grouped by color
-        fig_sep.update_yaxes(
-            categoryorder="array",
-            categoryarray=top_diff["label"].tolist()
-        )
-
-        fig_sep.update_layout(
-            **CHART_LAYOUT,
-            height=460,
-            legend=dict(orientation="h", y=-0.2)
-        )
-
-        st.plotly_chart(fig_sep, width="stretch", theme=None)
-
-    with sep_right:
-
-        st.subheader("Sleep Quality by Cluster")
-
-        quality = (
-            hc["quality_by_cluster"]
-            .rename(index=cluster_names)
-            .reset_index()
-            .melt(id_vars="cluster", var_name="category", value_name="share")
-        )
-
-        fig_quality = px.bar(
-            quality,
-            x="cluster",
-            y="share",
-            color="category",
-            color_discrete_map=QUALITY_COLORS,
-            category_orders={"category": ["Poor", "Fair", "Good"]},
-            text=quality["share"].map("{:.0%}".format),
-            labels={"cluster": "", "share": "Share of Cluster", "category": "Sleep Quality"},
-            title="Sleep Quality Was Not Used to Build the Clusters"
-        )
-
-        fig_quality.update_yaxes(tickformat=".0%")
-        fig_quality.update_traces(textfont_size=14)
-        fig_quality.update_layout(**CHART_LAYOUT, height=460)
-
-        st.plotly_chart(fig_quality, width="stretch", theme=None)
-
-    # ------------------------------------------
-    # COMPARE ONE VARIABLE  |  TAKEAWAY
-    # ------------------------------------------
-
-    box_left, box_right = st.columns([3, 2], gap="medium")
-
-    with box_left:
-
-        st.subheader("Compare the Clusters")
-
-        box_options = {
-            v.replace("_", " ").title(): v
-            for v in profile.index[:8]
-            if v != "doomscroller"
+        sizes = hc["sizes"]
+        profile = hc["profile"]
+        cluster_names = {
+            c: f"Cluster {c} (n = {sizes[c]})" for c in sizes.index
         }
 
-        selected_box = st.selectbox(
-            "Choose a Variable",
-            list(box_options.keys()),
-            key="cluster_box_var"
+        # ------------------------------------------
+        # HEADLINE NUMBERS
+        # ------------------------------------------
+
+        h1, h2, h3, h4 = st.columns(4)
+
+        h1.metric("Clusters", len(sizes), border=True)
+        h2.metric("Cluster 1 Size", sizes[1], border=True)
+        h3.metric("Cluster 2 Size", sizes[2], border=True)
+        h4.metric(
+            "Silhouette Score",
+            f"{hc['silhouette']:.2f}",
+            help=(
+                "How cleanly the clusters separate, from -1 to 1. "
+                "Values near 0 mean the groups overlap a lot."
+            ),
+            border=True
         )
 
-        box_df = hc["data"].assign(
-            cluster_name=hc["data"]["cluster"].map(cluster_names)
-        )
+        # ------------------------------------------
+        # DENDROGRAM  |  SILHOUETTE VS K
+        # ------------------------------------------
 
-        fig_box = px.box(
-            box_df,
-            x="cluster_name",
-            y=box_options[selected_box],
-            color="cluster",
-            color_discrete_map=CLUSTER_COLORS,
-            labels={"cluster_name": "", box_options[selected_box]: selected_box},
-            title=f"{selected_box} by Cluster"
-        )
+        tree_left, tree_right = st.columns([3, 2], gap="medium")
 
-        fig_box.update_layout(**CHART_LAYOUT, height=400, showlegend=False)
+        with tree_left:
 
-        st.plotly_chart(fig_box, width="stretch", theme=None)
-
-    with box_right:
-
-        st.subheader("Takeaway")
-
-        data_hc = hc["data"]
-        doom_share = data_hc.groupby("cluster")["doomscroller"].mean()
-        poor_share = hc["quality_by_cluster"]["Poor"]
-        good_share = hc["quality_by_cluster"]["Good"]
-        debt = hc["outcome_means"]["weekly_sleep_debt_hours"]
-
-        st.info(
-            f"The clusters split people by doomscrolling: "
-            f"**{doom_share[2]:.0%}** of Cluster 2 are doomscrollers, "
-            f"compared with **{doom_share[1]:.0%}** of Cluster 1. "
-            f"Cluster 2 also sleeps worse: **{poor_share[2]:.0%}** have "
-            f"Poor sleep (vs. {poor_share[1]:.0%}), only "
-            f"{good_share[2]:.0%} have Good sleep (vs. {good_share[1]:.0%}), "
-            f"and they carry {debt[2]:.1f} hours of weekly sleep debt "
-            f"(vs. {debt[1]:.1f})."
-        )
-
-        st.caption(
-            f"The silhouette score of {hc['silhouette']:.2f} is low, so "
-            "the two groups overlap a lot; they are tendencies, not "
-            "sharply separate types."
-        )
+            st.subheader("The Cluster Tree")
 
 
-# ==================================================
-# TAB 6: CONCLUSIONS AND BOOTSTRAP CLUSTER COMPARISON
-# ==================================================
+            fig_tree = go.Figure()
 
-with tab6:
+            for xs, ys in zip(hc["dendro_icoord"], hc["dendro_dcoord"]):
+                fig_tree.add_trace(
+                    go.Scatter(
+                        x=xs,
+                        y=ys,
+                        mode="lines",
+                        line=dict(color="#4477AA", width=1.5),
+                        hoverinfo="skip",
+                        showlegend=False
+                    )
+                )
 
-    st.header("Conclusions")
+            # Height where the tree splits into 2 clusters
+            cut_height = sorted(max(d) for d in hc["dendro_dcoord"])[-2:]
+            fig_tree.add_hline(
+                y=sum(cut_height) / 2,
+                line_dash="dash",
+                line_color="#EE8866",
+                annotation_text="Cut into 2 clusters",
+                annotation_position="top right"
+            )
 
-    sub_findings, sub_ab = st.tabs(
-        ["Key Findings", "Bootstrap Cluster Comparison"]
-    )
+            fig_tree.update_layout(
+                **CHART_LAYOUT,
+                height=420,
+                title="Dendrogram (top 30 branches)",
+                xaxis=dict(showticklabels=False, title="People (grouped)"),
+                yaxis_title="Gower Dissimilarity"
+            )
 
-    # ------------------------------------------
-    # KEY FINDINGS
-    # ------------------------------------------
+            st.plotly_chart(fig_tree, width="stretch", theme=None)
 
-    with sub_findings:
+        with tree_right:
 
-        st.write(
-            "Overall findings across the four models will go here."
-        )
+            st.subheader("Why 2 Clusters?")
 
-    # ------------------------------------------
-    # BOOTSTRAP CLUSTER COMPARISON
-    # ------------------------------------------
+            sil = hc["silhouettes"]
 
-    with sub_ab:
+            fig_sil = px.line(
+                sil,
+                x="K",
+                y="silhouette",
+                markers=True,
+                labels={"K": "Number of Clusters", "silhouette": "Average Silhouette"},
+                title="Silhouette Score vs. Number of Clusters"
+            )
+            fig_sil.update_traces(line_color="#4477AA")
+            fig_sil.add_vline(x=2, line_dash="dash", line_color="#64748B")
+            fig_sil.update_xaxes(dtick=1)
+            fig_sil.update_layout(**CHART_LAYOUT, height=420)
+
+            st.plotly_chart(fig_sil, width="stretch", theme=None)
+
+        # ------------------------------------------
+        # WHAT SEPARATES THE CLUSTERS  |  SLEEP QUALITY
+        # ------------------------------------------
+
+        sep_left, sep_right = st.columns(2, gap="medium")
+
+        with sep_left:
+
+            st.subheader("What Separates the Clusters")
+
+            top_diff = profile["std_diff"].head(10).iloc[::-1].rename("std_diff").reset_index()
+            top_diff.columns = ["variable", "std_diff"]
+            top_diff["label"] = top_diff["variable"].str.replace("_", " ").str.title()
+            top_diff["direction"] = np.where(
+                top_diff["std_diff"] > 0, "Higher in Cluster 2", "Higher in Cluster 1"
+            )
+
+            fig_sep = px.bar(
+                top_diff,
+                x="std_diff",
+                y="label",
+                orientation="h",
+                color="direction",
+                color_discrete_map={
+                    "Higher in Cluster 2": CLUSTER_COLORS[2],
+                    "Higher in Cluster 1": CLUSTER_COLORS[1]
+                },
+                labels={
+                    "std_diff": "Difference (standard deviations)",
+                    "label": "",
+                    "direction": ""
+                },
+                title="Top 10 Differences Between Clusters"
+            )
+
+            # Keep bars sorted by size (largest at top), not grouped by color
+            fig_sep.update_yaxes(
+                categoryorder="array",
+                categoryarray=top_diff["label"].tolist()
+            )
+
+            fig_sep.update_layout(
+                **CHART_LAYOUT,
+                height=460,
+                legend=dict(orientation="h", y=-0.2)
+            )
+
+            st.plotly_chart(fig_sep, width="stretch", theme=None)
+
+        with sep_right:
+
+            st.subheader("Sleep Quality by Cluster")
+
+            quality = (
+                hc["quality_by_cluster"]
+                .rename(index=cluster_names)
+                .reset_index()
+                .melt(id_vars="cluster", var_name="category", value_name="share")
+            )
+
+            fig_quality = px.bar(
+                quality,
+                x="cluster",
+                y="share",
+                color="category",
+                color_discrete_map=QUALITY_COLORS,
+                category_orders={"category": ["Poor", "Fair", "Good"]},
+                text=quality["share"].map("{:.0%}".format),
+                labels={"cluster": "", "share": "Share of Cluster", "category": "Sleep Quality"},
+                title="Sleep Quality Was Not Used to Build the Clusters"
+            )
+
+            fig_quality.update_yaxes(tickformat=".0%")
+            fig_quality.update_traces(textfont_size=14)
+            fig_quality.update_layout(**CHART_LAYOUT, height=460)
+
+            st.plotly_chart(fig_quality, width="stretch", theme=None)
+
+        # ------------------------------------------
+        # COMPARE ONE VARIABLE  |  TAKEAWAY
+        # ------------------------------------------
+
+        box_left, box_right = st.columns([3, 2], gap="medium")
+
+        with box_left:
+
+            st.subheader("Compare the Clusters")
+
+            box_options = {
+                v.replace("_", " ").title(): v
+                for v in profile.index[:8]
+                if v != "doomscroller"
+            }
+
+            selected_box = st.selectbox(
+                "Choose a Variable",
+                list(box_options.keys()),
+                key="cluster_box_var"
+            )
+
+            box_df = hc["data"].assign(
+                cluster_name=hc["data"]["cluster"].map(cluster_names)
+            )
+
+            fig_box = px.box(
+                box_df,
+                x="cluster_name",
+                y=box_options[selected_box],
+                color="cluster",
+                color_discrete_map=CLUSTER_COLORS,
+                labels={"cluster_name": "", box_options[selected_box]: selected_box},
+                title=f"{selected_box} by Cluster"
+            )
+
+            fig_box.update_layout(**CHART_LAYOUT, height=400, showlegend=False)
+
+            st.plotly_chart(fig_box, width="stretch", theme=None)
+
+        with box_right:
+
+            st.subheader("Takeaway")
+
+            data_hc = hc["data"]
+            doom_share = data_hc.groupby("cluster")["doomscroller"].mean()
+            poor_share = hc["quality_by_cluster"]["Poor"]
+            good_share = hc["quality_by_cluster"]["Good"]
+            debt = hc["outcome_means"]["weekly_sleep_debt_hours"]
+
+            st.info(
+                f"The clusters split people by doomscrolling: "
+                f"**{doom_share[2]:.0%}** of Cluster 2 are doomscrollers, "
+                f"compared with **{doom_share[1]:.0%}** of Cluster 1. "
+                f"Cluster 2 also sleeps worse: **{poor_share[2]:.0%}** have "
+                f"Poor sleep (vs. {poor_share[1]:.0%}), only "
+                f"{good_share[2]:.0%} have Good sleep (vs. {good_share[1]:.0%}), "
+                f"and they carry {debt[2]:.1f} hours of weekly sleep debt "
+                f"(vs. {debt[1]:.1f})."
+            )
+
+            st.caption(
+                f"The silhouette score of {hc['silhouette']:.2f} is low, so "
+                "the two groups overlap a lot; they are tendencies, not "
+                "sharply separate types."
+            )
+
+    # ==========================================
+    # BOOTSTRAP COMPARISON OF THE TWO CLUSTERS
+    # ==========================================
+
+    with sub_boot:
 
         boot = get_bootstrap_results(CLEAN_PATH)
         summary = boot["summary"].copy()
@@ -1883,9 +2279,7 @@ with tab6:
             f"**Cluster 2** (n = {n_2}, mostly doomscrollers). We "
             f"**bootstrap** each group {boot['n_boot']:,} times "
             "(resampling people with replacement) to get a confidence "
-            "interval for the difference in means on every variable. "
-            "If the interval doesn't include zero, the difference is "
-            "statistically significant."
+            "interval for the difference in means on every variable."
         )
 
         st.caption(
@@ -2100,3 +2494,16 @@ with tab6:
                 height=520,
                 hide_index=True
             )
+
+
+# ==================================================
+# TAB 6: CONCLUSIONS
+# ==================================================
+
+with tab6:
+
+    st.header("Conclusions")
+
+    st.write(
+        "Overall findings across the four models will go here."
+    )

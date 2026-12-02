@@ -839,7 +839,7 @@ with tab1:
         st.subheader("Dataset Preview")
 
         st.dataframe(
-            style_table(df.head(10)),
+            style_table(df.head(10)).format(precision=2),  # floats to 2 decimals
             width="stretch",
             height=320,
             hide_index=True

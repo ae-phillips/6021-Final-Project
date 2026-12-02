@@ -22,6 +22,7 @@ from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LassoCV, LinearRegression, LogisticRegression, lasso_path
 from sklearn.metrics import (
     accuracy_score,
+    balanced_accuracy_score,
     confusion_matrix,
     f1_score,
     log_loss,
@@ -176,9 +177,15 @@ def _knn_search(X_train, y_train, numerics, categoricals):
     return grid
 
 
+KNN_ORDER = ["Poor", "Good", "Best"]
+
+
 def run_knn(sleep):
-    """Predict sleep_quality_category with KNN."""
-    y = sleep["sleep_quality_category"]
+    """Predict binned sleep quality score (Poor 2-3 / Good 4 / Best 5) with KNN.
+
+    Same bins as the Lasso logistic model (Lasso_Sleep_MNR_V2.ipynb).
+    """
+    y = sleep["sleep_quality_score"].map({2: "Poor", 3: "Poor", 4: "Good", 5: "Best"})
     X = sleep.drop(columns=OUTCOMES)
     numerics = [c for c in X.columns if c not in CATEGORICALS]
 
@@ -200,8 +207,8 @@ def run_knn(sleep):
     cv_curve["k"] = cv_curve["k"].astype(int)
 
     recall = pd.Series(
-        recall_score(y_test, y_pred, labels=QUALITY_ORDER, average=None),
-        index=QUALITY_ORDER,
+        recall_score(y_test, y_pred, labels=KNN_ORDER, average=None, zero_division=0),
+        index=KNN_ORDER,
     )
 
     # Same search without the text categoricals
@@ -212,14 +219,16 @@ def run_knn(sleep):
         "best_weights": grid.best_params_["knn__weights"],
         "cv_accuracy": grid.best_score_,
         "test_accuracy": accuracy_score(y_test, y_pred),
+        "balanced_accuracy": balanced_accuracy_score(y_test, y_pred),
         "baseline_accuracy": baseline.score(X_test, y_test),
+        "class_counts": y.value_counts().reindex(KNN_ORDER),
         "numeric_only_test_accuracy": grid_num.score(X_test, y_test),
         "n_train": len(X_train),
         "n_test": len(X_test),
         "cv_curve": cv_curve,
         "confusion": pd.DataFrame(
-            confusion_matrix(y_test, y_pred, labels=QUALITY_ORDER),
-            index=QUALITY_ORDER, columns=QUALITY_ORDER,
+            confusion_matrix(y_test, y_pred, labels=KNN_ORDER),
+            index=KNN_ORDER, columns=KNN_ORDER,
         ),
         "recall": recall,
     }

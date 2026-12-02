@@ -363,7 +363,7 @@ def render_logistic(res, key, outcome_label):
             fig_comp.update_layout(
                 **CHART_LAYOUT,
                 height=480,
-                title="Validation Log Loss (lower is better)",
+                title="Validation Log Loss",
                 yaxis_title="Log Loss",
                 yaxis_range=[0, comp["log_loss"].max() * 1.15]
             )
@@ -1432,11 +1432,12 @@ with tab4:
     st.header("Model 3: K-Nearest Neighbors")
 
     st.write(
-        "Can we predict whether someone's sleep quality is "
-        "**Poor, Fair, or Good** from their screen time, "
+        "Can we predict whether someone's sleep quality score is "
+        "**Poor (2–3), Good (4) or Best (5)** from their screen time, "
         "doomscrolling, lifestyle and demographics? KNN classifies "
         "each person by looking at the most similar people in the "
-        "training data."
+        "training data. These are the same groups as the sleep quality "
+        "logistic regression, and most people are in Best."
     )
 
     knn = get_knn_results(CLEAN_PATH)
@@ -1450,25 +1451,32 @@ with tab4:
     m1.metric(
         "Test Accuracy",
         f"{knn['test_accuracy']:.0%}",
-        delta=f"{knn['test_accuracy'] - knn['baseline_accuracy']:+.0%} vs. baseline",
+        delta=f"{knn['test_accuracy'] - knn['baseline_accuracy']:+.1%} vs. baseline",
         border=True
     )
     m2.metric(
         "Baseline Accuracy",
         f"{knn['baseline_accuracy']:.0%}",
-        help="Always guessing the most common category.",
+        help="Always guessing the most common group (Best).",
         border=True
     )
     m3.metric(
         "Best k (Neighbors)",
         knn["best_k"],
-        help=f"Chosen by 5-fold cross-validation ({knn['best_weights']} weights).",
+        help=(
+            f"Chosen by 5-fold cross-validation ({knn['best_weights']} "
+            f"weights, CV accuracy {knn['cv_accuracy']:.1%})."
+        ),
         border=True
     )
     m4.metric(
-        "CV Accuracy",
-        f"{knn['cv_accuracy']:.0%}",
-        help=f"Average over 5 folds of the {knn['n_train']} training rows.",
+        "Balanced Accuracy",
+        f"{knn['balanced_accuracy']:.0%}",
+        delta=f"{knn['balanced_accuracy'] - 1 / 3:+.1%} vs. guessing",
+        help=(
+            "Average recall across the three groups, so the small Poor and "
+            "Good groups count as much as Best. Guessing scores 33%."
+        ),
         border=True
     )
 
@@ -1548,10 +1556,10 @@ with tab4:
             y="category",
             orientation="h",
             color="category",
-            color_discrete_map=QUALITY_COLORS,
+            color_discrete_map=LOGIT_GROUP_COLORS,
             text=recall["recall"].map("{:.0%}".format),
             labels={"recall": "Recall (share correctly identified)", "category": ""},
-            title="Recall by Sleep Quality Category"
+            title="Recall by Sleep Quality Group"
         )
 
         fig_recall.update_xaxes(tickformat=".0%", range=[0, 1])
@@ -1563,22 +1571,22 @@ with tab4:
 
         st.subheader("Takeaway")
 
-        best_class = knn["recall"].idxmax()
-        worst_class = knn["recall"].idxmin()
+        r = knn["recall"]
+        share_best = knn["class_counts"]["Best"] / knn["class_counts"].sum()
 
         st.info(
             f"KNN gets **{knn['test_accuracy']:.0%}** of test cases right, "
-            f"compared with **{knn['baseline_accuracy']:.0%}** for guessing. "
-            f"It is best at spotting **{best_class}** sleepers "
-            f"({knn['recall'][best_class]:.0%}) and struggles with "
-            f"**{worst_class}** ({knn['recall'][worst_class]:.0%}), which "
-            f"sits between the other two."
+            f"about the same as **{knn['baseline_accuracy']:.0%}** for always "
+            f"guessing Best. Because {share_best:.0%} of people are in Best, "
+            f"it finds **{r['Best']:.0%}** of Best sleepers but only "
+            f"**{r['Good']:.0%}** of Good and **{r['Poor']:.0%}** of Poor, so "
+            f"balanced accuracy is just {knn['balanced_accuracy']:.0%}."
         )
 
         st.caption(
-            "Without demographics and region (numeric features only), "
-            f"test accuracy is {knn['numeric_only_test_accuracy']:.0%}, "
-            "so those columns don't help the predictions."
+            "Without demographics and region (numeric features only), test "
+            f"accuracy is {knn['numeric_only_test_accuracy']:.1%} vs. "
+            f"{knn['test_accuracy']:.1%} with them, so those columns add little."
         )
 
 

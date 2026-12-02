@@ -1,4 +1,5 @@
 ## NOTE: TO RUN DASHBOARD IN BROWSER, ACTIVATE IT FROM THE TERMINAL (DON'T RUN WITH PYTHON ARROW)
+### steps to run dashboard: pip install -r Dashboard/requirements.txt (once)
 ### python -m streamlit run Dashboard\app.py
 
 from pathlib import Path

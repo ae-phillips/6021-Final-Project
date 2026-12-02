@@ -4,217 +4,56 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Screen Time & Sleep · DS 6021</title>
-  <meta name="description" content="DS 6021 final project: how screen time and doomscrolling relate to sleep, explored with linear and logistic regression, KNN and hierarchical clustering.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌙</text></svg>">
   <style>
-    /* Same palette as the Streamlit dashboard (Dashboard/.streamlit/config.toml) */
-    :root {
-      --bg: #101D35;
-      --card: #1D304C;
-      --text: #F3F6FC;
-      --muted: #AEBED2;
-      --faint: #D5DEEA;
-      --accent: #83B9E8;
-      --line: #425470;
-      --blue: #4477AA;
-      --orange: #EE8866;
-    }
-
-    * { box-sizing: border-box; }
-
+    /* Same colors as the Streamlit dashboard */
     body {
       margin: 0;
-      background: var(--bg);
-      color: var(--text);
+      background: #101D35;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      line-height: 1.6;
     }
 
     .wrap {
       max-width: 1240px;
       margin: 0 auto;
-      padding: 28px 24px 48px;
+      padding: 20px 24px 24px;
     }
 
-    /* Course header, matching the dashboard */
-    .course {
-      font-family: Georgia, serif;
-      border-bottom: 1px solid var(--line);
-      padding-bottom: 10px;
-      margin-bottom: 28px;
-    }
-    .course .name { color: var(--accent); font-size: 14px; font-weight: 600; }
-    .course .row {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 4px;
-    }
-    .course .school { color: var(--faint); font-size: 13px; }
-    .course .team { color: var(--muted); font-size: 12px; }
-
-    h1 {
-      font-family: Georgia, serif;
-      font-weight: 600;
-      font-size: clamp(32px, 5vw, 48px);
-      line-height: 1.15;
-      margin: 0 0 10px;
-    }
-
-    .lead {
-      font-size: 18px;
-      color: var(--faint);
-      max-width: 820px;
-      margin: 0 0 22px;
-    }
-
-    .buttons { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 32px; }
     .btn {
       display: inline-block;
+      margin-bottom: 16px;
       padding: 10px 18px;
       border-radius: 8px;
+      background: #83B9E8;
+      color: #101D35;
       font-weight: 600;
       font-size: 15px;
       text-decoration: none;
-      border: 1px solid var(--accent);
     }
-    .btn.primary { background: var(--accent); color: var(--bg); }
-    .btn.secondary { color: var(--accent); }
     .btn:hover { filter: brightness(1.1); }
-    .btn:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+    .btn:focus-visible { outline: 3px solid #F3F6FC; outline-offset: 2px; }
 
-    /* What's inside: one card per tab */
-    .cards {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 14px;
-      margin-bottom: 36px;
-    }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 10px;
-      padding: 16px 18px;
-    }
-    .card .label {
-      color: var(--accent);
-      font-size: 12px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-    }
-    .card h3 {
-      font-family: Georgia, serif;
-      font-size: 19px;
-      margin: 4px 0 6px;
-    }
-    .card p { margin: 0; color: var(--faint); font-size: 14px; }
-
-    h2 {
-      font-family: Georgia, serif;
-      font-size: 26px;
-      margin: 0 0 6px;
-    }
-    .note { color: var(--muted); font-size: 14px; margin: 0 0 14px; }
-
-    /* Embedded dashboard */
-    .frame {
-      border: 1px solid var(--line);
-      border-radius: 12px;
-      overflow: hidden;
-      background: var(--card);
-    }
-    .frame iframe {
+    iframe {
       display: block;
       width: 100%;
-      height: 85vh;
-      min-height: 640px;
-      border: 0;
+      height: calc(100vh - 100px);
+      min-height: 600px;
+      border: 1px solid #425470;
+      border-radius: 12px;
     }
-
-    footer {
-      margin-top: 36px;
-      padding-top: 14px;
-      border-top: 1px solid var(--line);
-      color: var(--muted);
-      font-size: 13px;
-    }
-    footer a { color: var(--accent); }
 
     @media (max-width: 640px) {
-      .wrap { padding: 20px 16px 36px; }
-      .lead { font-size: 16px; }
-      .frame iframe { height: 80vh; min-height: 520px; }
+      .wrap { padding: 16px; }
     }
   </style>
 </head>
 <body>
   <main class="wrap">
-
-    <div class="course">
-      <div class="name">DS 6021 / Introduction to Predictive Modeling</div>
-      <div class="row">
-        <div class="school">University of Virginia · MS in Data Science</div>
-        <div class="team">Jacob Ellis · Maddie Smith · Jack Brennan · Anna Phillips · Hannah Dykens</div>
-      </div>
-    </div>
-
-    <h1>🌙 Screen Time &amp; Sleep</h1>
-    <p class="lead">
-      How do bedtime screen time and doomscrolling relate to how long and how well
-      people sleep? We explore a synthetic survey of 960 people with four models and
-      a bootstrap comparison, all in one interactive dashboard.
-    </p>
-
-    <div class="buttons">
-      <a class="btn primary" href="https://screen-time-sleep.streamlit.app" target="_blank" rel="noopener">Open the dashboard full screen</a>
-      <a class="btn secondary" href="https://github.com/jacobrellis/6021-Final-Project" target="_blank" rel="noopener">View the code on GitHub</a>
-    </div>
-
-    <section class="cards" aria-label="What's in the dashboard">
-      <div class="card">
-        <div class="label">Model 1</div>
-        <h3>Linear Regression</h3>
-        <p>Predicting hours of sleep, with and without Lasso regularization.</p>
-      </div>
-      <div class="card">
-        <div class="label">Model 2</div>
-        <h3>Logistic Regression</h3>
-        <p>Classifying binned sleep quality and sleep hours, with and without Lasso.</p>
-      </div>
-      <div class="card">
-        <div class="label">Model 3</div>
-        <h3>K-Nearest Neighbors</h3>
-        <p>Predicting sleep quality groups from the most similar people.</p>
-      </div>
-      <div class="card">
-        <div class="label">Model 4</div>
-        <h3>Hierarchical Clustering</h3>
-        <p>Finding natural groups, then bootstrapping how the two clusters differ.</p>
-      </div>
-    </section>
-
-    <h2>Explore the dashboard</h2>
-    <p class="note">
-      The dashboard runs live below. If it has been idle for a while, Streamlit
-      shows a short wake-up screen first, which takes about a minute.
-    </p>
-
-    <div class="frame">
-      <iframe
-        src="https://screen-time-sleep.streamlit.app/?embed=true"
-        title="Screen Time and Sleep interactive dashboard"
-        loading="lazy"
-        allow="clipboard-write; fullscreen"></iframe>
-    </div>
-
-    <footer>
-      Dataset: <a href="https://www.kaggle.com/datasets/harpartapsingh13/sleep-and-doomscrolling-habits-dataset/data" target="_blank" rel="noopener">Sleep and Doomscrolling Habits (Kaggle, synthetic)</a>.
-      Built with Python, scikit-learn and Streamlit; hosted on Streamlit Community Cloud and GitHub Pages.
-    </footer>
-
+    <a class="btn" href="https://screen-time-sleep.streamlit.app" target="_blank" rel="noopener">Open the dashboard full screen</a>
+    <iframe
+      src="https://screen-time-sleep.streamlit.app/?embed=true"
+      title="Screen Time and Sleep interactive dashboard"
+      allow="clipboard-write; fullscreen"></iframe>
   </main>
 </body>
 </html>

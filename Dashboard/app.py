@@ -93,8 +93,8 @@ st.markdown(header_html, unsafe_allow_html=True)
 st.title("🌙 Screen Time & Sleep")
 
 st.write(
-    "Exploring relationships between digital habits "
-    "and sleep outcomes using synthetic data."
+    "Can we predict how well you'll sleep? Exploring relationships "
+    "between digital habits and sleep outcomes using synthetic health data."
 )
 
 
@@ -779,6 +779,20 @@ with tab1:
     st.write(
         "This [Kaggle dataset](https://www.kaggle.com/datasets/harpartapsingh13/sleep-and-doomscrolling-habits-dataset/data) contains synthetic observations related "
         "to screen-time habits, doomscrolling, and sleep patterns."
+    )
+
+    # Why synthetic data, with the full citation in a "?" tooltip
+    st.markdown("#### Why Synthetic Data?")
+    st.markdown(
+        "Health-related data is heavily regulated due to patient-privacy laws. "
+        "Artificially-generated health data has therefore become a necessary "
+        "and viable alternative (Gonzales et al., 2023).",
+        help=(
+            "Citation: Gonzales, A., Guruswamy, G., & Smith, S. R. (2023). "
+            "Synthetic data in health care: A narrative review. *PLOS Digital "
+            "Health*, 2(1), e0000082. "
+            "https://doi.org/10.1371/journal.pdig.0000082"
+        )
     )
 
     # ------------------------------------------

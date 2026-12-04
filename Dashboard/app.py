@@ -184,19 +184,50 @@ def get_logistic_results(path):
 LOGIT_GROUP_COLORS = {"Poor": "#CC6677", "Good": "#DDCC77", "Best": "#44AA99"}
 
 
-def render_logistic(res, key, outcome_label):
-    """One outcome of the logistic regression tab, with a version switch."""
+MODEL_NAMES = {"OvR": "One-vs-Rest (OvR)", "Multinomial": "Multinomial"}
 
-    version = st.segmented_control(
-        "Model Version",
-        ["No Regularization", "Lasso Regularization"],
-        default="No Regularization",
-        key=f"{key}_version"
-    ) or "No Regularization"
+
+def render_logistic(res, key, outcome_label, show_unregularized=True):
+    """One outcome of the logistic regression tabs.
+
+    With show_unregularized, a switch compares the model with and without
+    Lasso; otherwise only the Lasso model is shown.
+    """
+
+    if show_unregularized:
+        version = st.segmented_control(
+            "Model Version",
+            ["No Regularization", "Lasso Regularization"],
+            default="No Regularization",
+            key=f"{key}_version"
+        ) or "No Regularization"
+    else:
+        version = "Lasso Regularization"
 
     is_lasso = version == "Lasso Regularization"
     m = res["lasso"] if is_lasso else res["unreg"]
     test, base = m["test"], m["baseline_test"]
+
+    # Which candidate won (OvR vs. multinomial) and why
+    chosen = m["chosen"]
+    other = "Multinomial" if chosen == "OvR" else "OvR"
+    val_loss = m["comparison"].set_index("model")["log_loss"]
+    if m["select_by"] == "cv":
+        lower = "lower" if val_loss[chosen] < val_loss[other] else "higher"
+        reason = (
+            f"based on 5-fold cross-validated log loss (it also had the {lower} "
+            f"validation log loss: {val_loss[chosen]:.4f} vs. {val_loss[other]:.4f})"
+        )
+    else:
+        reason = (
+            f"because it had the lower validation log loss "
+            f"({val_loss[chosen]:.4f} vs. {val_loss[other]:.4f})"
+        )
+    st.success(
+        f"**Selected model: {MODEL_NAMES[chosen]}"
+        + (" with Lasso" if is_lasso else "")
+        + f"**, chosen over {MODEL_NAMES[other]} {reason}."
+    )
 
     # ------------------------------------------
     # HEADLINE NUMBERS
@@ -406,11 +437,7 @@ def render_logistic(res, key, outcome_label):
 
         st.caption(
             "One-vs-rest (OvR) fits a separate yes/no model for each group; "
-            "multinomial fits all groups at once. "
-            f"The {m['chosen']} version was chosen"
-            + (" because it had the better cross-validated log loss."
-               if m["select_by"] == "cv" else
-               " because it had the lower validation log loss.")
+            "multinomial fits all groups at once."
         )
 
     # ------------------------------------------
@@ -1764,21 +1791,14 @@ with tab3:
         "predicts which **group** someone falls into. Hours of sleep per "
         "night are split into **six bins**, from under 6.5 hours to over "
         "8.5 hours, chosen so the groups are fairly even in size. With six "
-        "groups, guessing gets only about one in four right. Use the switch "
-        "to compare the model with and without **Lasso** regularization."
+        "groups, guessing gets only about one in four right. The model uses "
+        "**Lasso** regularization, which shrinks weak predictors to zero."
     )
 
     logit = get_logistic_results(CLEAN_PATH)
 
-    render_logistic(logit["hours"], "hours", "Sleep Hours Group")
-
-    st.caption(
-        "The Lasso version reproduces "
-        "Lasso_MVR_Binned_Sleep_Hours_v1.ipynb. No notebook fit this "
-        "outcome without regularization, so the No Regularization "
-        "version was added for the dashboard using the same bins, "
-        "predictors and train/test split."
-    )
+    render_logistic(logit["hours"], "hours", "Sleep Hours Group",
+                    show_unregularized=False)
 
 
 # ==================================================

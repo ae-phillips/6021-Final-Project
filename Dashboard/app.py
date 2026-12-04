@@ -895,10 +895,17 @@ with tab1:
             }
         )
 
+    category_counts = df["sleep_quality_category"].value_counts()
+
     st.info(
         "**Preprocessing Note**: Missing numerical values were imputed using "
         "the median of each variable. Median imputation was selected "
-        "to reduce the influence of extreme values and skewed distributions."
+        "to reduce the influence of extreme values and skewed distributions. "
+        "We also dropped `sleep_quality_category`: its three groups were "
+        "oddly even ("
+        + ", ".join(f"{n} {g}" for g, n in category_counts.items())
+        + ") and didn't match the heavily skewed sleep quality scores, so we "
+        "use only the numerical `sleep_quality_score`."
     )
 
     # ==========================================

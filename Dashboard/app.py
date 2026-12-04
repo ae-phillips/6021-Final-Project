@@ -1980,10 +1980,12 @@ with tab6:
     st.header("Model 5: Hierarchical Clustering")
 
     st.write(
-        "Without telling the model anything about sleep quality, "
+        "Using only behavior and demographics, with **no sleep variables**, "
         "do people fall into natural groups? Hierarchical clustering "
         "repeatedly merges the most similar people (Gower distance, "
-        "complete linkage) into a tree, which we cut into clusters."
+        "complete linkage) into a tree, which we cut into clusters. Because "
+        "sleep was left out, any sleep difference between the clusters is "
+        "not built in."
     )
 
     hc = get_clustering_results(CLEAN_PATH)
@@ -2259,8 +2261,8 @@ with tab6:
 
         st.write(
             "The hierarchical clustering split people into two groups: "
-            f"**Cluster 1** (n = {n_1}, mostly non-doomscrollers) and "
-            f"**Cluster 2** (n = {n_2}, mostly doomscrollers). We "
+            f"**Cluster 1** (n = {n_1}, lighter bedtime phone use) and "
+            f"**Cluster 2** (n = {n_2}, heavier bedtime phone use). We "
             f"**bootstrap** each group {boot['n_boot']:,} times "
             "(resampling people with replacement) to get a confidence "
             "interval for the difference in means on every variable."
@@ -2334,7 +2336,7 @@ with tab6:
                     outcomes,
                     f"Difference in Sleep Outcomes ({level:.1%} CI)"
                     if adjust else "Difference in Sleep Outcomes (95% CI)",
-                    height=320
+                    height=440
                 ),
                 width="stretch",
                 theme=None
@@ -2350,11 +2352,12 @@ with tab6:
             st.info(
                 f"**{n_sig_out} of {len(outcomes)}** sleep outcomes differ "
                 f"significantly, even though none of them were used to "
-                f"build the clusters. Cluster 2 has "
-                f"**{o.loc['poor_sleep', 'mean_2']:.0%}** with a Poor sleep score (2-3) "
-                f"(vs. {o.loc['poor_sleep', 'mean_1']:.0%}) and "
-                f"**{o.loc['weekly_sleep_debt_hours', 'diff']:.1f} more hours** "
-                f"of weekly sleep debt."
+                f"build the clusters. Cluster 2 sleeps about "
+                f"**{abs(o.loc['sleep_hours_per_night', 'diff']) * 60:.0f} fewer minutes** "
+                f"a night, takes **{o.loc['sleep_latency_minutes', 'diff']:.0f} minutes longer** "
+                f"to fall asleep, and carries "
+                f"**{o.loc['weekly_sleep_debt_hours', 'diff']:.1f} more hours** of "
+                f"weekly sleep debt."
             )
 
             not_sig = inputs.loc[~inputs["significant"], "label"].tolist()

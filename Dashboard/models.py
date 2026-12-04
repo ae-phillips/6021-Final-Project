@@ -6,7 +6,7 @@ and returns plain results (numbers and tables) for app.py to plot.
 
 - run_linear():     02_Models_No_Regularization/Sleep_LR_V1_lasso.ipynb
 - run_knn():        06_Clustering/knn.ipynb
-- run_clustering(): 06_Clustering/hierarchical_clustering.ipynb
+- run_clustering(): 06_Clustering/hierarchical_clustering_no_sleep_vars.ipynb
 - run_cluster_bootstrap(): bootstrap comparison of the two clusters
   (dashboard-only extra analysis, no notebook)
 """
@@ -251,9 +251,23 @@ def run_knn(sleep):
 # HIERARCHICAL CLUSTERING
 # ==================================================
 
+# Sleep outcomes kept out of the clustering and compared afterward
+# (hierarchical_clustering_no_sleep_vars.ipynb), so any sleep difference
+# between the clusters is not built in
+CLUSTER_SLEEP_OUTCOMES = [
+    "sleep_hours_per_night",
+    "sleep_latency_minutes",
+    "number_of_night_wakeups",
+    "daytime_fatigue_score",
+    "sleep_quality_score",
+    "weekly_sleep_debt_hours",
+]
+
+
 def run_clustering(sleep):
-    """Gower distance + complete linkage, cut into 2 clusters."""
-    data = sleep.drop(columns=OUTCOMES).copy()
+    """Gower distance + complete linkage on behavior and demographics only,
+    cut into 2 clusters."""
+    data = sleep.drop(columns=CLUSTER_SLEEP_OUTCOMES + ["sleep_quality_category"]).copy()
     for c in ["caffeine_intake_mg_per_day", "exercise_minutes_per_day"]:
         data[c] = data[c].fillna(data[c].median())
 
@@ -282,6 +296,11 @@ def run_clustering(sleep):
     silhouettes = pd.DataFrame(silhouettes)
 
     clusters = fcluster(Z, t=2, criterion="maxclust")
+
+    # Label the group with more bedtime screen time as Cluster 2,
+    # as in the notebook
+    heavy = data.groupby(clusters)["bedtime_screen_time_minutes"].mean().idxmax()
+    clusters = np.where(clusters == heavy, 2, 1)
     data["cluster"] = clusters
 
     # How far apart the clusters are on each variable,
@@ -293,7 +312,7 @@ def run_clustering(sleep):
     # Truncated dendrogram coordinates (top 30 branches) for plotting
     dendro = dendrogram(Z, truncate_mode="lastp", p=30, no_plot=True)
 
-    outcomes = sleep[OUTCOMES].copy()
+    outcomes = sleep[CLUSTER_SLEEP_OUTCOMES].copy()
     outcomes["cluster"] = clusters
     quality_by_cluster = (
         pd.crosstab(outcomes["cluster"], bin_quality_score(outcomes["sleep_quality_score"]),
@@ -311,8 +330,7 @@ def run_clustering(sleep):
         "dendro_icoord": dendro["icoord"],
         "dendro_dcoord": dendro["dcoord"],
         "quality_by_cluster": quality_by_cluster,
-        "outcome_means": outcomes.groupby("cluster")[["sleep_quality_score",
-                                                      "weekly_sleep_debt_hours"]].mean(),
+        "outcome_means": outcomes.groupby("cluster")[CLUSTER_SLEEP_OUTCOMES].mean(),
     }
 
 
@@ -337,11 +355,11 @@ def run_cluster_bootstrap(clustering, sleep, n_boot=5000, seed=6021):
     group = {c: "Clustering input" for c in compare.columns}
 
     # Sleep outcomes that were left out of the clustering
-    compare["sleep_quality_score"] = sleep["sleep_quality_score"]
-    compare["weekly_sleep_debt_hours"] = sleep["weekly_sleep_debt_hours"]
+    for c in CLUSTER_SLEEP_OUTCOMES:
+        compare[c] = sleep[c]
     compare["poor_sleep"] = sleep["sleep_quality_score"].isin([2, 3]).astype(float)
     compare["best_sleep"] = (sleep["sleep_quality_score"] == 5).astype(float)
-    for c in ["sleep_quality_score", "weekly_sleep_debt_hours", "poor_sleep", "best_sleep"]:
+    for c in CLUSTER_SLEEP_OUTCOMES + ["poor_sleep", "best_sleep"]:
         group[c] = "Sleep outcome (not used in clustering)"
 
     values = compare.to_numpy(dtype=float)

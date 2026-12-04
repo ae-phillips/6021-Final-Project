@@ -776,7 +776,7 @@ def coefficient_chart(coefs, title, n=10):
 # Holds the model-training progress bar (filled in after the EDA tab)
 loading_slot = st.empty()
 
-tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs(
+tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
     [
         "Dataset Overview and EDA",
         "Model 1: Linear Regression",
@@ -784,7 +784,6 @@ tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs(
         "Model 3: Logistic Regression (Binned Sleep Scores)",
         "Model 4: KNN",
         "Model 5: Hierarchical Clustering",
-        "Conclusions",
     ]
 )
 
@@ -2501,16 +2500,3 @@ with tab6:
                 height=520,
                 hide_index=True
             )
-
-
-# ==================================================
-# TAB 7: CONCLUSIONS
-# ==================================================
-
-with tab7:
-
-    st.header("Conclusions")
-
-    st.write(
-        "Overall findings across the four models will go here."
-    )

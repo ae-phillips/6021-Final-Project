@@ -49,7 +49,14 @@ CATEGORICALS = [
 # Sleep outcomes left out of both models' inputs
 OUTCOMES = ["sleep_quality_category", "sleep_quality_score", "weekly_sleep_debt_hours"]
 
-QUALITY_ORDER = ["Poor", "Fair", "Good"]
+# Binned sleep quality score (same bins as the KNN and logistic models),
+# used to describe the clusters. sleep_quality_category is not used.
+QUALITY_ORDER = ["Poor (2-3)", "Good (4)", "Best (5)"]
+
+
+def bin_quality_score(score):
+    """Poor = 2 or 3, Good = 4, Best = 5."""
+    return score.map({2: "Poor (2-3)", 3: "Poor (2-3)", 4: "Good (4)", 5: "Best (5)"})
 
 # Parallel workers for the grid searches. Kept small because each worker
 # is a separate Python process with its own memory, and the hosted app
@@ -289,7 +296,8 @@ def run_clustering(sleep):
     outcomes = sleep[OUTCOMES].copy()
     outcomes["cluster"] = clusters
     quality_by_cluster = (
-        pd.crosstab(outcomes["cluster"], outcomes["sleep_quality_category"], normalize="index")
+        pd.crosstab(outcomes["cluster"], bin_quality_score(outcomes["sleep_quality_score"]),
+                    normalize="index")
         [QUALITY_ORDER]
     )
 
@@ -331,9 +339,9 @@ def run_cluster_bootstrap(clustering, sleep, n_boot=5000, seed=6021):
     # Sleep outcomes that were left out of the clustering
     compare["sleep_quality_score"] = sleep["sleep_quality_score"]
     compare["weekly_sleep_debt_hours"] = sleep["weekly_sleep_debt_hours"]
-    compare["poor_sleep"] = (sleep["sleep_quality_category"] == "Poor").astype(float)
-    compare["good_sleep"] = (sleep["sleep_quality_category"] == "Good").astype(float)
-    for c in ["sleep_quality_score", "weekly_sleep_debt_hours", "poor_sleep", "good_sleep"]:
+    compare["poor_sleep"] = sleep["sleep_quality_score"].isin([2, 3]).astype(float)
+    compare["best_sleep"] = (sleep["sleep_quality_score"] == 5).astype(float)
+    for c in ["sleep_quality_score", "weekly_sleep_debt_hours", "poor_sleep", "best_sleep"]:
         group[c] = "Sleep outcome (not used in clustering)"
 
     values = compare.to_numpy(dtype=float)
@@ -356,8 +364,8 @@ def run_cluster_bootstrap(clustering, sleep, n_boot=5000, seed=6021):
     p = 2 * np.minimum((boot <= 0).mean(axis=0), (boot >= 0).mean(axis=0))
 
     labels = {
-        "poor_sleep": "Share With Poor Sleep",
-        "good_sleep": "Share With Good Sleep",
+        "poor_sleep": "Share With Poor Sleep (Score 2-3)",
+        "best_sleep": "Share With Best Sleep (Score 5)",
         "doomscroller": "Share Who Doomscroll",
     }
 

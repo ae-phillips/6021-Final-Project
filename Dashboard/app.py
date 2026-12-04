@@ -1837,7 +1837,9 @@ with tab5:
         "doomscrolling, lifestyle and demographics? KNN classifies "
         "each person by looking at the most similar people in the "
         "training data. These are the same groups as the sleep quality "
-        "logistic regression, and most people are in Best."
+        "logistic regression, and most people are in Best. **No sleep "
+        "variables** (hours, latency, wakeups, fatigue, sleep debt) are used "
+        "as predictors, so the model can't lean on other sleep measures."
     )
 
     knn = get_knn_results(CLEAN_PATH)
@@ -1981,6 +1983,11 @@ with tab5:
             f"it finds **{r['Best']:.0%}** of Best sleepers but only "
             f"**{r['Good']:.0%}** of Good and **{r['Poor']:.0%}** of Poor, so "
             f"balanced accuracy is just {knn['balanced_accuracy']:.0%}."
+        )
+
+        st.caption(
+            "With sleep variables left out, behavior and demographics alone "
+            "aren't enough for KNN to tell the sleep quality groups apart."
         )
 
         st.caption(

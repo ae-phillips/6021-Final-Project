@@ -5,7 +5,7 @@ notebooks, using the same data, features, settings and random seeds,
 and returns plain results (numbers and tables) for app.py to plot.
 
 - run_linear():     02_Models_No_Regularization/Sleep_LR_V1_lasso.ipynb
-- run_knn():        06_Clustering/knn.ipynb
+- run_knn():        06_Clustering/knn_no_sleep_vars.ipynb
 - run_clustering(): 06_Clustering/hierarchical_clustering_no_sleep_vars.ipynb
 - run_cluster_bootstrap(): bootstrap comparison of the two clusters
   (dashboard-only extra analysis, no notebook)
@@ -57,6 +57,18 @@ QUALITY_ORDER = ["Poor (2-3)", "Good (4)", "Best (5)"]
 def bin_quality_score(score):
     """Poor = 2 or 3, Good = 4, Best = 5."""
     return score.map({2: "Poor (2-3)", 3: "Poor (2-3)", 4: "Good (4)", 5: "Best (5)"})
+
+# Sleep outcomes left out of the predictors for KNN and clustering
+# (knn_no_sleep_vars.ipynb, hierarchical_clustering_no_sleep_vars.ipynb),
+# so neither model is built from sleep itself
+CLUSTER_SLEEP_OUTCOMES = [
+    "sleep_hours_per_night",
+    "sleep_latency_minutes",
+    "number_of_night_wakeups",
+    "daytime_fatigue_score",
+    "sleep_quality_score",
+    "weekly_sleep_debt_hours",
+]
 
 # Parallel workers for the grid searches. Kept small because each worker
 # is a separate Python process with its own memory, and the hosted app
@@ -196,10 +208,13 @@ KNN_ORDER = ["Poor", "Good", "Best"]
 def run_knn(sleep):
     """Predict binned sleep quality score (Poor 2-3 / Good 4 / Best 5) with KNN.
 
-    Same bins as the Lasso logistic model (Lasso_Sleep_MNR_V2.ipynb).
+    Same bins as the Lasso logistic model (Lasso_Sleep_MNR_V2.ipynb). Follows
+    knn_no_sleep_vars.ipynb: every sleep outcome is left out of the
+    predictors, so the model predicts sleep quality from behavior and
+    demographics only.
     """
     y = sleep["sleep_quality_score"].map({2: "Poor", 3: "Poor", 4: "Good", 5: "Best"})
-    X = sleep.drop(columns=OUTCOMES)
+    X = sleep.drop(columns=CLUSTER_SLEEP_OUTCOMES + ["sleep_quality_category"])
     numerics = [c for c in X.columns if c not in CATEGORICALS]
 
     X_train, X_test, y_train, y_test = train_test_split(
@@ -250,19 +265,6 @@ def run_knn(sleep):
 # ==================================================
 # HIERARCHICAL CLUSTERING
 # ==================================================
-
-# Sleep outcomes kept out of the clustering and compared afterward
-# (hierarchical_clustering_no_sleep_vars.ipynb), so any sleep difference
-# between the clusters is not built in
-CLUSTER_SLEEP_OUTCOMES = [
-    "sleep_hours_per_night",
-    "sleep_latency_minutes",
-    "number_of_night_wakeups",
-    "daytime_fatigue_score",
-    "sleep_quality_score",
-    "weekly_sleep_debt_hours",
-]
-
 
 def run_clustering(sleep):
     """Gower distance + complete linkage on behavior and demographics only,

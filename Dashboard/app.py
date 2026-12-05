@@ -1575,7 +1575,7 @@ with tab2:
 
     st.write(
         "How many **hours of sleep** does someone get per night, based on "
-        "their screen time, doomscrolling, lifestyle and demographics? "
+        "their screen time, doomscrolling, lifestyle, and demographics? "
         "We fit an ordinary linear regression first, then a **Lasso** "
         "version that shrinks weak predictors to zero."
     )
@@ -1925,8 +1925,8 @@ with tab5:
 
     st.write(
         "Can we predict whether someone's sleep quality score is "
-        "**Poor (2–3), Good (4) or Best (5)** from their screen time, "
-        "doomscrolling, lifestyle and demographics? KNN classifies "
+        "**Poor (2–3), Good (4), or Best (5)** from their screen time, "
+        "doomscrolling, lifestyle, and demographics? KNN classifies "
         "each person by looking at the most similar people in the "
         "training data. These are the same groups as the sleep quality "
         "logistic regression, and most people are in Best. **No sleep "

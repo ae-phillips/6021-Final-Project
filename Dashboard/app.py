@@ -338,8 +338,21 @@ def render_logistic(res, key, outcome_label, show_unregularized=True):
 
         coefs = m["coefs"]
         used = coefs[(coefs != 0).any(axis=1)]
-        top = used.loc[used.abs().max(axis=1).sort_values(ascending=False).index[:12]]
+        ranked = used.abs().max(axis=1).sort_values(ascending=False).index
+
+        # Lasso: show every predictor it kept. No regularization keeps all
+        # of them, so show only the 12 largest.
+        if is_lasso:
+            top = used.loc[ranked]
+            coef_title = f"All {len(top)} Predictors Lasso Kept (log-odds)"
+        else:
+            top = used.loc[ranked[:12]]
+            coef_title = "Largest Coefficients by Group (log-odds)"
         limit = float(np.abs(top.to_numpy()).max()) if len(top) else 1.0
+
+        # Grow the chart so every row stays readable; the chart beside it
+        # uses the same height so the two line up
+        coef_height = max(480, 30 * len(top) + 150)
 
         fig_coef = px.imshow(
             top,
@@ -349,9 +362,9 @@ def render_logistic(res, key, outcome_label, show_unregularized=True):
             zmax=limit,
             aspect="auto",
             labels=dict(x="", y="", color="Coefficient"),
-            title="Largest Coefficients by Group (log-odds)"
+            title=coef_title
         )
-        fig_coef.update_layout(**CHART_LAYOUT, height=480)
+        fig_coef.update_layout(**CHART_LAYOUT, height=coef_height)
 
         st.plotly_chart(fig_coef, width="stretch", theme=None)
         st.caption(
@@ -398,7 +411,7 @@ def render_logistic(res, key, outcome_label, show_unregularized=True):
             fig_cv.update_xaxes(type="log", title="C (smaller = stronger penalty)")
             fig_cv.update_layout(
                 **CHART_LAYOUT,
-                height=480,
+                height=coef_height,
                 title=f"Cross-Validated Log Loss ({m['chosen']})",
                 yaxis_title="CV Log Loss",
                 legend=dict(orientation="h", y=-0.2)
@@ -427,7 +440,7 @@ def render_logistic(res, key, outcome_label, show_unregularized=True):
             ))
             fig_comp.update_layout(
                 **CHART_LAYOUT,
-                height=480,
+                height=coef_height,
                 title="Validation Log Loss",
                 yaxis_title="Log Loss",
                 yaxis_range=[0, comp["log_loss"].max() * 1.15]

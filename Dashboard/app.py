@@ -2181,6 +2181,17 @@ with tab6:
 
             st.plotly_chart(fig_sil, width="stretch", theme=None)
 
+            best = sil.loc[sil["silhouette"].idxmax()]
+            st.caption(
+                "The silhouette score measures how well each person fits "
+                "their own cluster compared with the nearest other cluster "
+                "(from −1 to 1; higher is better). "
+                f"{int(best['K'])} clusters give the highest average score "
+                f"({best['silhouette']:.3f}), so the tree is cut into "
+                f"{int(best['K'])} groups. Every score is close to 0, though, "
+                "so even the best split has groups that overlap a lot."
+            )
+
         # ------------------------------------------
         # WHAT SEPARATES THE CLUSTERS  |  SLEEP QUALITY
         # ------------------------------------------

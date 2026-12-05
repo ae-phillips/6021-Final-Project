@@ -194,6 +194,23 @@ def get_linear_results(path):
     return models.run_linear(pd.read_csv(path))
 
 
+def adjusted_r2(lin):
+    """Train and test adjusted R² for the plain and Lasso linear models.
+
+    Same formula as 03_Lasso_Regularization/Sleep_LR_V1_lasso.ipynb:
+    1 - (1 - R²)(n - 1) / (n - k - 1), with n = all observations and
+    k = predictors in the model (all of them, or the ones Lasso kept).
+    """
+    n = lin["n_train"] + lin["n_test"]
+    out = []
+    for key, k in [("ols", lin["ols"]["n_features"]), ("lasso", lin["lasso"]["n_kept"])]:
+        out.append({
+            split: 1 - (1 - lin[key][split]["r2"]) * (n - 1) / (n - k - 1)
+            for split in ["train", "test"]
+        })
+    return out
+
+
 @st.cache_resource(show_spinner=False)
 def get_logistic_results(path):
     saved = load_saved_results()
@@ -235,10 +252,13 @@ def render_logistic(res, key, outcome_label, show_unregularized=True):
     other = "Multinomial" if chosen == "OvR" else "OvR"
     val_loss = m["comparison"].set_index("model")["log_loss"]
     if m["select_by"] == "cv":
-        lower = "lower" if val_loss[chosen] < val_loss[other] else "higher"
+        if val_loss[chosen] < val_loss[other]:
+            note = "it also had the lower validation log loss"
+        else:
+            note = "even though its validation log loss was slightly higher"
         reason = (
-            f"based on 5-fold cross-validated log loss (it also had the {lower} "
-            f"validation log loss: {val_loss[chosen]:.4f} vs. {val_loss[other]:.4f})"
+            f"based on 5-fold cross-validated log loss ({note}: "
+            f"{val_loss[chosen]:.4f} vs. {val_loss[other]:.4f})"
         )
     else:
         reason = (
@@ -1585,6 +1605,10 @@ with tab2:
     ols = lin["ols"]
     lasso = lin["lasso"]
 
+    # Adjusted R², computed as in 03_Lasso_Regularization/Sleep_LR_V1_lasso.ipynb:
+    # n = all 960 observations, k = predictors in the model
+    ols_adj, lasso_adj = adjusted_r2(lin)
+
     sub_ols, sub_lasso = st.tabs(
         ["No Regularization", "Lasso Regularization"]
     )
@@ -1598,11 +1622,12 @@ with tab2:
         l1, l2, l3, l4 = st.columns(4)
 
         l1.metric(
-            "Test R²",
-            f"{ols['test']['r2']:.2f}",
+            "Test Adjusted R²",
+            f"{ols_adj['test']:.2f}",
             help=(
-                f"Share of the variation in sleep hours explained "
-                f"(train R² = {ols['train']['r2']:.2f})."
+                f"Share of the variation in sleep hours explained, adjusted "
+                f"for the number of predictors (train adjusted R² = "
+                f"{ols_adj['train']:.2f})."
             ),
             border=True
         )
@@ -1655,7 +1680,7 @@ with tab2:
             top_ols = ols["coefs"].loc[ols["coefs"]["coef"].abs().idxmax()]
 
             st.info(
-                f"The model explains about **{ols['test']['r2']:.0%}** of the "
+                f"The model explains about **{ols_adj['test']:.0%}** of the "
                 f"variation in sleep hours, and its predictions are off by "
                 f"about **{ols['test']['mae']:.1f} hours** on average. "
                 f"**{top_ols['feature']}** is the strongest predictor: each "
@@ -1664,8 +1689,8 @@ with tab2:
             )
 
             st.caption(
-                f"Train R² ({ols['train']['r2']:.2f}) is higher than test R² "
-                f"({ols['test']['r2']:.2f}) — a sign that some of the "
+                f"Train adjusted R² ({ols_adj['train']:.2f}) is higher than test "
+                f"adjusted R² ({ols_adj['test']:.2f}) — a sign that some of the "
                 f"{ols['n_features']} predictors are fitting noise. Lasso "
                 "addresses this in the regularized model."
             )
@@ -1679,10 +1704,13 @@ with tab2:
         z1, z2, z3, z4 = st.columns(4)
 
         z1.metric(
-            "Test R²",
-            f"{lasso['test']['r2']:.2f}",
-            delta=f"{lasso['test']['r2'] - ols['test']['r2']:+.3f} vs. no regularization",
-            help=f"Train R² = {lasso['train']['r2']:.2f}.",
+            "Test Adjusted R²",
+            f"{lasso_adj['test']:.2f}",
+            delta=f"{lasso_adj['test'] - ols_adj['test']:+.3f} vs. no regularization",
+            help=(
+                "R² adjusted for the number of predictors Lasso kept "
+                f"(train adjusted R² = {lasso_adj['train']:.2f})."
+            ),
             border=True
         )
         z2.metric(
@@ -1853,17 +1881,17 @@ with tab2:
             st.info(
                 f"Lasso keeps only **{lasso['n_kept']} of "
                 f"{lasso['n_features']}** predictors and still predicts "
-                f"slightly better on new data (test R² "
-                f"{lasso['test']['r2']:.2f} vs. {ols['test']['r2']:.2f}). "
+                f"slightly better on new data (test adjusted R² "
+                f"{lasso_adj['test']:.2f} vs. {ols_adj['test']:.2f}). "
                 f"**{top_lasso['feature']}** dominates: each standard "
                 f"deviation more is linked to "
                 f"{abs(top_lasso['coef']) * 60:.0f} fewer minutes of sleep."
             )
 
             st.caption(
-                f"The gap between train and test R² shrinks from "
-                f"{ols['train']['r2'] - ols['test']['r2']:.2f} to "
-                f"{lasso['train']['r2'] - lasso['test']['r2']:.2f}, so the "
+                f"The gap between train and test adjusted R² shrinks from "
+                f"{ols_adj['train'] - ols_adj['test']:.2f} to "
+                f"{lasso_adj['train'] - lasso_adj['test']:.2f}, so the "
                 "simpler model generalizes better. Most demographic and "
                 "device effects in the unregularized model were noise."
             )
@@ -2695,7 +2723,7 @@ with tab7:
 
     with perf_left:
         st.plotly_chart(
-            dumbbell("accuracy", "Test Accuracy vs. Guessing", "Test Accuracy"),
+            dumbbell("log_loss", "Log Loss vs. Guessing", "Test Log Loss (lower is better)"),
             width="stretch", theme=None
         )
 
@@ -2709,8 +2737,8 @@ with tab7:
         "Grey dots: always guessing the most common sleep group. Blue dots: "
         "each model. Most blue dots sit on or near the grey ones. Model 1 "
         "(linear regression) explains only about "
-        f"{lin_c['lasso']['test']['r2']:.0%} of the variation in sleep hours "
-        f"(test R² with Lasso), with a typical error of "
+        f"{adjusted_r2(lin_c)[1]['test']:.0%} of the variation in sleep hours "
+        f"(test adjusted R² with Lasso), with a typical error of "
         f"{lin_c['lasso']['test']['rmse']:.2f} hours."
     )
 
@@ -2722,22 +2750,7 @@ with tab7:
 
     st.subheader("2. Bedtime Screen Time Stood Out Across Models")
 
-    st.markdown(
-        "Bedtime screen time was consistently used to predict shorter sleep "
-        "and lower quality sleep:\n"
-        "- **Model 1:** Dominant Predictor (-0.269) in the Linear Regression "
-        "predicting Sleep Hours\n"
-        "- **Model 2:** Dominant Predictor (0.55 log-odds) in the less than 6.5 hours of "
-        "sleep bin for One-vs.-Rest Regression with Lasso predicting Sleep "
-        "Hours\n"
-        "- **Model 3:** Predictor (-0.39 log-odds) for the best sleep quality "
-        "for Multinomial Regression with Lasso predicting Sleep Quality\n"
-        "- **Model 5:** Hierarchical Clustering had a 22-minute increase in average "
-        "bedtime screen time minutes for the group with an average of 0.18 "
-        "less hours of sleep/night"
-    )
-
-    # Headline number from each model, side by side
+    # Headline number from each model (used in the bullets and the cards)
     profile_c = hc_c["profile"]
     bedtime_gap = (profile_c.loc["bedtime_screen_time_minutes", 2]
                    - profile_c.loc["bedtime_screen_time_minutes", 1])
@@ -2749,6 +2762,26 @@ with tab7:
         "Bedtime Screen Time Minutes", "Under 6.5 hrs"]
     quality_coef = logit_c["quality"]["lasso"]["coefs"].loc[
         "Bedtime Screen Time Minutes", "Best (5)"]
+    hours_model = {"OvR": "One-vs.-Rest", "Multinomial": "Multinomial"}[
+        logit_c["hours"]["lasso"]["chosen"]]
+    quality_model = {"OvR": "One-vs.-Rest", "Multinomial": "Multinomial"}[
+        logit_c["quality"]["lasso"]["chosen"]]
+
+    st.markdown(
+        "Bedtime screen time was consistently used to predict shorter sleep "
+        "and lower quality sleep:\n"
+        f"- **Model 1:** Dominant Predictor ({lin_coef:.3f}) in the Linear "
+        "Regression predicting Sleep Hours\n"
+        f"- **Model 2:** Dominant Predictor ({hours_coef:.2f} log-odds) in the "
+        f"less than 6.5 hours of sleep bin for {hours_model} Regression with "
+        "Lasso predicting Sleep Hours\n"
+        f"- **Model 3:** Dominant Predictor ({quality_coef:.2f} log-odds) for the best "
+        f"sleep quality for {quality_model} Regression with Lasso predicting "
+        "Sleep Quality\n"
+        f"- **Model 5:** Hierarchical Clustering had a {bedtime_gap:.0f}-minute "
+        "increase in average bedtime screen time minutes for the group with an "
+        f"average of {abs(sleep_gap):.2f} less hours of sleep/night"
+    )
 
     # Cards follow the model tab order: Model 1, 2, 3, then 5
     e3, e2, e4, e1 = st.columns(4)
@@ -2756,14 +2789,16 @@ with tab7:
               delta=f"{sleep_gap:.2f} hrs of sleep / night", delta_color="normal",
               help="Bedtime screen time gap between clusters, and the sleep gap.",
               border=True)
-    e2.metric("Model 2: Sleep Hours (OvR, Lasso)", f"{hours_coef:+.2f}",
+    e2.metric(f"Model 2: Sleep Hours ({logit_c['hours']['lasso']['chosen']}, Lasso)",
+              f"{hours_coef:+.2f}",
               help="Log-odds for the under 6.5 hours of sleep group.",
               border=True)
     e3.metric("Model 1: Linear Regression", f"{lin_coef:+.3f}",
               help="Change in sleep hours per standard deviation of bedtime "
                    "screen time (Lasso).",
               border=True)
-    e4.metric("Model 3: Sleep Score (Multinomial, Lasso)", f"{quality_coef:+.2f}",
+    e4.metric(f"Model 3: Sleep Score ({logit_c['quality']['lasso']['chosen']}, Lasso)",
+              f"{quality_coef:+.2f}",
               help="Log-odds for the best sleep quality group (score of 5).",
               border=True)
 

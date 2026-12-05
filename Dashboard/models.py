@@ -4,9 +4,14 @@ Each function reproduces the final model from one of the project
 notebooks, using the same data, features, settings and random seeds,
 and returns plain results (numbers and tables) for app.py to plot.
 
-- run_linear():     02_Models_No_Regularization/Sleep_LR_V1_lasso.ipynb
-- run_knn():        06_Clustering/knn_no_sleep_vars.ipynb
-- run_clustering(): 06_Clustering/hierarchical_clustering_no_sleep_vars.ipynb
+- run_linear():     03_Lasso_Regularization/Sleep_LR_V1_lasso.ipynb
+- run_logistic():   03_Lasso_Regularization/Lasso_Sleep_MNR_V2.ipynb and
+                    03_Lasso_Regularization/Lasso_MVR_Binned_Sleep_Hours_v1.ipynb
+- run_knn():        04_Clustering/knn_no_sleep_vars.ipynb
+- run_clustering(): 04_Clustering/hierarchical_clustering_no_sleep_vars.ipynb
+
+Every model leaves out all of the sleep variables except the one it
+predicts, so no model is built from other measures of sleep.
 - run_cluster_bootstrap(): bootstrap comparison of the two clusters
   (dashboard-only extra analysis, no notebook)
 """
@@ -58,9 +63,9 @@ def bin_quality_score(score):
     """Poor = 2 or 3, Good = 4, Best = 5."""
     return score.map({2: "Poor (2-3)", 3: "Poor (2-3)", 4: "Good (4)", 5: "Best (5)"})
 
-# Sleep outcomes left out of the predictors for KNN and clustering
-# (knn_no_sleep_vars.ipynb, hierarchical_clustering_no_sleep_vars.ipynb),
-# so neither model is built from sleep itself
+# Sleep variables. Every model leaves these out of its predictors (except
+# the one it predicts), as the notebooks do. KNN and clustering leave out
+# all of them.
 CLUSTER_SLEEP_OUTCOMES = [
     "sleep_hours_per_night",
     "sleep_latency_minutes",
@@ -69,6 +74,13 @@ CLUSTER_SLEEP_OUTCOMES = [
     "sleep_quality_score",
     "weekly_sleep_debt_hours",
 ]
+
+
+def drop_other_sleep_vars(sleep, target):
+    """Keep the target; drop every other sleep variable (and the unused
+    sleep_quality_category)."""
+    others = [c for c in CLUSTER_SLEEP_OUTCOMES if c != target]
+    return sleep.drop(columns=others + ["sleep_quality_category"])
 
 # Parallel workers for the grid searches. Kept small because each worker
 # is a separate Python process with its own memory, and the hosted app
@@ -113,8 +125,7 @@ def _regression_metrics(y_true, y_pred):
 
 def run_linear(sleep):
     """Predict sleep_hours_per_night with plain and Lasso linear regression."""
-    data = sleep.drop(columns=["weekly_sleep_debt_hours", "sleep_quality_score",
-                               "daytime_fatigue_score", "sleep_quality_category"])
+    data = drop_other_sleep_vars(sleep, "sleep_hours_per_night")
 
     y = data["sleep_hours_per_night"]
     X = data.drop(columns="sleep_hours_per_night")
@@ -553,8 +564,7 @@ def run_logistic(sleep):
 
     # ---------- Sleep quality: Poor (2-3) / Good (4) / Best (5) ----------
     # 03_Lasso_Regularization/Lasso_Sleep_MNR_V2.ipynb (both versions)
-    data = sleep.drop(columns=["weekly_sleep_debt_hours", "daytime_fatigue_score",
-                               "sleep_quality_category", "sleep_hours_per_night"])
+    data = drop_other_sleep_vars(sleep, "sleep_quality_score")
     y = data["sleep_quality_score"].map({2: 0, 3: 0, 4: 1, 5: 2})
     X = data.drop(columns="sleep_quality_score")
     splits = _split_four_ways(X, y)
@@ -588,8 +598,7 @@ def run_logistic(sleep):
     # 03_Lasso_Regularization/Lasso_MVR_Binned_Sleep_Hours_v1.ipynb (Lasso).
     # The unregularized version is dashboard-only: the same setup without
     # the L1 penalty, chosen and refit like the sleep quality models.
-    data = sleep.drop(columns=["weekly_sleep_debt_hours", "sleep_quality_score",
-                               "sleep_quality_category"])
+    data = drop_other_sleep_vars(sleep, "sleep_hours_per_night")
     y = pd.cut(data["sleep_hours_per_night"],
                bins=[0, 6.5, 7, 7.5, 8, 8.5, 24]).astype("string")
     X = data.drop(columns="sleep_hours_per_night")

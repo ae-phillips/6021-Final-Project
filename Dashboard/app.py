@@ -886,7 +886,12 @@ with tab1:
     o3.metric(
         "Missing Values",
         f"{eda_df.isna().sum().sum():,}",
-        help="Filled with each variable's median before modeling.",
+        help=(
+            "Missing numeric values (caffeine and exercise) were imputed "
+            "with each variable's median before modeling. Missing categories "
+            "were labeled \"Unknown,\" and the 40 rows missing sleep quality "
+            "score were dropped."
+        ),
         border=True
     )
     o4.metric(

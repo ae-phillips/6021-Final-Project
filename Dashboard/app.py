@@ -2723,7 +2723,7 @@ with tab7:
 
     with perf_left:
         st.plotly_chart(
-            dumbbell("accuracy", "Test Accuracy vs. Guessing", "Test Accuracy"),
+            dumbbell("log_loss", "Log Loss vs. Guessing", "Test Log Loss (lower is better)"),
             width="stretch", theme=None
         )
 

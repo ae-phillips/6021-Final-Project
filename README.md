@@ -2,6 +2,7 @@
 ## By: Jacob Ellis, Maddie Smith, Jack Brennan, Anna Phillips, and Hannah Dykens
 ### Is phone usage/doom scrolling a significant predictor in the hours of sleep or quality of sleep someone will get?
   While doom scrolling was only noticeably present in the hierarchical clustering model, bedtime screen time minutes was a recurring predictor across many models.
+  
 ### What predictors are significant in predicting a bin of sleep hours or bin of sleep quality category for a person?
 
 

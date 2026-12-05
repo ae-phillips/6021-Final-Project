@@ -837,9 +837,9 @@ with tab1:
         "data-driven models (trained on real, individual observations) or "
         "knowledge-based simulators (built on clinical guidelines and "
         "population-level statistics, with no real patients) (Rujas et al., "
-        "2025). This Kaggle dataset was generated using the latter approach, "
+        "2025). **This Kaggle dataset was generated using the latter approach, "
         "using probability distributions to reflect general, publicly-known "
-        "health trends. Because these relationships were built into the data "
+        "health trends.** Because these relationships were built into the data "
         "by its creator, the patterns in this dashboard should be read as "
         "associations that reflect those design choices, not as causal "
         "effects or evidence about real people.",
@@ -1251,9 +1251,9 @@ with tab1:
         "screen time), so these gaps show an association with doomscrolling, "
         "not proof that it causes worse sleep. The calculations use the full "
         "data (1,000 observations), where sleep quality score is missing for "
-        "40 respondents. Finally, this section uses the self-reported "
+        "40 respondents. *Note: This section uses the self-reported "
         "doomscroller label, unlike the cluster comparison in Model 5, which "
-        "uses groups the model found on its own."
+        "uses groups the model found on its own.*"
     )
 
     doom_adjust = st.toggle(

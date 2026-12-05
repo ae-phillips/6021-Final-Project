@@ -31,6 +31,8 @@ Expansive EDA on the Kaggle data titled ["Sleep & Doomscrolling Habits Dataset"]
 
 [`DS_6021_Final_Project_Rubric.pdf`](05_Deliverables_and_Rubric/DS_6021_Final_Project_Rubric.pdf) contains the rubric for our final presentation and dashboard.
 
+This folder will also contain the PowerPoint presentation we deliver to the class and the Claude statement required by the rubric. 
+
 ### 📁[`Dashboard`](./Dashboard) 
 This folder contains all the information pertinent to running the dashboard. To run the dashboard from your terminal, have the top-level project folder open and type the below commands. Please note that you only need to run the pip install once and then all you should need to do in the future is run the python statement. 
 

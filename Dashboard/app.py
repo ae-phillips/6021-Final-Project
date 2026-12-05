@@ -871,8 +871,21 @@ with tab1:
 
     o1, o2, o3, o4 = st.columns(4)
 
-    o1.metric("Observations", f"{len(df):,}", border=True)
-    o2.metric("Variables", len(eda_df.columns), border=True)
+    # Raw → after preprocessing, with the reason in the "?" tooltip
+    n_obs_clean = int(df["sleep_quality_score"].notna().sum())
+    o1.metric(
+        "Observations",
+        f"{len(df):,} → {n_obs_clean:,}",
+        delta="observations after data preprocessing",
+        delta_color="off",
+        delta_arrow="off",
+        help=(
+            f"{len(df) - n_obs_clean} observations were dropped due to "
+            "missing `sleep_quality_score`"
+        ),
+        border=True
+    )
+    o2.metric("Variables", len(df.columns), border=True)
     o3.metric(
         "Missing Values",
         f"{eda_df.isna().sum().sum():,}",

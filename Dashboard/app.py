@@ -789,7 +789,7 @@ def coefficient_chart(coefs, title, n=10):
 # Holds the model-training progress bar (filled in after the EDA tab)
 loading_slot = st.empty()
 
-tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
+tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs(
     [
         "Dataset Overview and EDA",
         "Model 1: Linear Regression",
@@ -797,6 +797,7 @@ tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
         "Model 3: Logistic Regression (Binned Sleep Scores)",
         "Model 4: KNN",
         "Model 5: Hierarchical Clustering",
+        "Conclusions",
     ]
 )
 
@@ -2520,3 +2521,244 @@ with tab6:
                 height=520,
                 hide_index=True
             )
+
+
+# ==================================================
+# TAB 7: CONCLUSIONS
+# ==================================================
+
+with tab7:
+
+    st.header("Conclusions")
+
+    lin_c = get_linear_results(CLEAN_PATH)
+    logit_c = get_logistic_results(CLEAN_PATH)
+    knn_c = get_knn_results(CLEAN_PATH)
+    hc_c = get_clustering_results(CLEAN_PATH)
+
+    # ==========================================
+    # TAKEAWAY 1: MODEL PERFORMANCE
+    # ==========================================
+
+    st.subheader("1. How Well the Models Predicted Sleep")
+
+    st.markdown(
+        "Most of our models did not perform very well when looking at the "
+        "test metrics of adjusted R2, RMSE, accuracy, log loss, and macro F1 "
+        "due to an inability to consistently predict well beyond the most "
+        "common sleep hours and sleep quality score."
+    )
+
+    # Each classifier's test results next to always guessing the most
+    # common group
+    perf = pd.DataFrame([
+        {"model": "Model 2: Logistic (Sleep Hours, Lasso)",
+         **{f"model_{k}": v for k, v in logit_c["hours"]["lasso"]["test"].items()},
+         **{f"base_{k}": v for k, v in logit_c["hours"]["lasso"]["baseline_test"].items()}},
+        {"model": "Model 3: Logistic (Sleep Score, No Reg.)",
+         **{f"model_{k}": v for k, v in logit_c["quality"]["unreg"]["test"].items()},
+         **{f"base_{k}": v for k, v in logit_c["quality"]["unreg"]["baseline_test"].items()}},
+        {"model": "Model 3: Logistic (Sleep Score, Lasso)",
+         **{f"model_{k}": v for k, v in logit_c["quality"]["lasso"]["test"].items()},
+         **{f"base_{k}": v for k, v in logit_c["quality"]["lasso"]["baseline_test"].items()}},
+        {"model": "Model 4: KNN (Sleep Score)",
+         "model_accuracy": knn_c["test_accuracy"],
+         "base_accuracy": knn_c["baseline_accuracy"]},
+    ])
+
+    def dumbbell(metric, title, axis_title):
+        rows = perf.dropna(subset=[f"model_{metric}"]).iloc[::-1]
+        fig = go.Figure()
+        for _, r in rows.iterrows():
+            fig.add_trace(go.Scatter(
+                x=[r[f"base_{metric}"], r[f"model_{metric}"]],
+                y=[r["model"], r["model"]],
+                mode="lines",
+                line=dict(color="#CBD5E1", width=4),
+                showlegend=False,
+                hoverinfo="skip"
+            ))
+        fig.add_trace(go.Scatter(
+            x=rows[f"base_{metric}"], y=rows["model"],
+            mode="markers", name="Always guessing the most common group",
+            marker=dict(color="#94A3B8", size=13)
+        ))
+        fig.add_trace(go.Scatter(
+            x=rows[f"model_{metric}"], y=rows["model"],
+            mode="markers+text", name="Model",
+            marker=dict(color="#4477AA", size=13),
+            text=rows[f"model_{metric}"].map("{:.0%}".format if metric == "accuracy"
+                                              else "{:.2f}".format),
+            textposition="top center"
+        ))
+        if metric == "accuracy":
+            fig.update_xaxes(tickformat=".0%", range=[0, 1])
+        else:
+            top_value = rows[[f"base_{metric}", f"model_{metric}"]].max().max()
+            fig.update_xaxes(range=[0, top_value * 1.25])
+        fig.update_layout(
+            **CHART_LAYOUT,
+            height=380,
+            title=title,
+            xaxis_title=axis_title,
+            legend=dict(orientation="h", y=-0.25)
+        )
+        return fig
+
+    perf_left, perf_right = st.columns(2, gap="medium")
+
+    with perf_left:
+        st.plotly_chart(
+            dumbbell("accuracy", "Test Accuracy vs. Guessing", "Test Accuracy"),
+            width="stretch", theme=None
+        )
+
+    with perf_right:
+        st.plotly_chart(
+            dumbbell("macro_f1", "Macro F1 vs. Guessing", "Macro F1 (higher is better)"),
+            width="stretch", theme=None
+        )
+
+    st.caption(
+        "Grey dots: always guessing the most common sleep group. Blue dots: "
+        "each model. Most blue dots sit on or near the grey ones. Model 1 "
+        "(linear regression) explains only about "
+        f"{lin_c['lasso']['test']['r2']:.0%} of the variation in sleep hours "
+        f"(test R² with Lasso), with a typical error of "
+        f"{lin_c['lasso']['test']['rmse']:.2f} hours."
+    )
+
+    st.divider()
+
+    # ==========================================
+    # TAKEAWAY 2: BEDTIME SCREEN TIME
+    # ==========================================
+
+    st.subheader("2. Bedtime Screen Time Stood Out Across Models")
+
+    st.markdown(
+        "Bedtime screen time was consistently used to predict shorter sleep "
+        "and lower quality sleep\n"
+        "- Hierarchical Clustering had a 22-minute increase in average "
+        "bedtime screen time minutes for the group with an average of 0.18 "
+        "less hours of sleep/night\n"
+        "- Dominant Predictor (0.55 log-odds) in the less than 6.5 hours of "
+        "sleep bin for One-vs.-Rest Regression with Lasso predicting Sleep "
+        "Hours\n"
+        "- Dominant Predictor (-0.269) in the Linear Regression predicting "
+        "Sleep Hours\n"
+        "- Predictor (-0.39 log-odds) for the best sleep quality for "
+        "Multinomial Regression with Lasso predicting Sleep Quality"
+    )
+
+    # Headline number from each model, side by side
+    profile_c = hc_c["profile"]
+    bedtime_gap = (profile_c.loc["bedtime_screen_time_minutes", 2]
+                   - profile_c.loc["bedtime_screen_time_minutes", 1])
+    sleep_gap = (hc_c["outcome_means"].loc[2, "sleep_hours_per_night"]
+                 - hc_c["outcome_means"].loc[1, "sleep_hours_per_night"])
+    lin_coef = lin_c["lasso"]["coefs"].set_index("feature").loc[
+        "Bedtime Screen Time Minutes", "coef"]
+    hours_coef = logit_c["hours"]["lasso"]["coefs"].loc[
+        "Bedtime Screen Time Minutes", "Under 6.5 hrs"]
+    quality_coef = logit_c["quality"]["lasso"]["coefs"].loc[
+        "Bedtime Screen Time Minutes", "Best (5)"]
+
+    e1, e2, e3, e4 = st.columns(4)
+    e1.metric("Model 5: Clustering", f"+{bedtime_gap:.0f} min",
+              delta=f"{sleep_gap:.2f} hrs of sleep / night", delta_color="normal",
+              help="Bedtime screen time gap between clusters, and the sleep gap.",
+              border=True)
+    e2.metric("Model 2: Sleep Hours (OvR, Lasso)", f"{hours_coef:+.2f}",
+              help="Log-odds for the under 6.5 hours of sleep group.",
+              border=True)
+    e3.metric("Model 1: Linear Regression", f"{lin_coef:+.3f}",
+              help="Change in sleep hours per standard deviation of bedtime "
+                   "screen time (Lasso).",
+              border=True)
+    e4.metric("Model 3: Sleep Score (Multinomial, Lasso)", f"{quality_coef:+.2f}",
+              help="Log-odds for the best sleep quality group (score of 5).",
+              border=True)
+
+    # Visuals: where it ranks in each model, and the cluster gap
+    rank_left, rank_right = st.columns(2, gap="medium")
+
+    def bedtime_rank(values):
+        ordered = values.abs().sort_values(ascending=False)
+        ordered = ordered[ordered > 0]
+        return list(ordered.index).index("Bedtime Screen Time Minutes") + 1, len(ordered)
+
+    lin_rank = bedtime_rank(lin_c["lasso"]["coefs"].set_index("feature")["coef"])
+    hours_rank = bedtime_rank(logit_c["hours"]["lasso"]["coefs"]["Under 6.5 hrs"])
+    quality_rank = bedtime_rank(logit_c["quality"]["lasso"]["coefs"]["Best (5)"])
+
+    with rank_left:
+
+        ranks = pd.DataFrame({
+            "model": ["Model 3: Sleep Score (Best group)",
+                      "Model 2: Sleep Hours (under 6.5 hrs)",
+                      "Model 1: Linear (sleep hours)"],
+            "rank": [quality_rank[0], hours_rank[0], lin_rank[0]],
+            "of": [quality_rank[1], hours_rank[1], lin_rank[1]],
+        })
+
+        fig_rank = go.Figure(go.Bar(
+            x=[1 / r for r in ranks["rank"]],
+            y=ranks["model"],
+            orientation="h",
+            marker_color=["#4477AA" if r == 1 else "#7F97B8" for r in ranks["rank"]],
+            text=[f"#{r} of {n} predictors" for r, n in zip(ranks["rank"], ranks["of"])],
+            textposition="inside",
+            insidetextanchor="start",
+            textfont=dict(color="white", size=14),
+            hoverinfo="skip"
+        ))
+        fig_rank.update_xaxes(visible=False, range=[0, 1.05])
+        fig_rank.update_layout(
+            **CHART_LAYOUT,
+            height=380,
+            title="Where Bedtime Screen Time Ranks Among Predictors"
+        )
+        st.plotly_chart(fig_rank, width="stretch", theme=None)
+        st.caption(
+            "Ranked by the size of each Lasso coefficient. A full bar means "
+            "it was the strongest predictor."
+        )
+
+    with rank_right:
+
+        means = pd.DataFrame({
+            "cluster": [f"Cluster {c}" for c in [1, 2]],
+            "bedtime": [profile_c.loc["bedtime_screen_time_minutes", c] for c in [1, 2]],
+            "sleep": [hc_c["outcome_means"].loc[c, "sleep_hours_per_night"] for c in [1, 2]],
+        })
+
+        from plotly.subplots import make_subplots
+        fig_gap = make_subplots(
+            rows=1, cols=2,
+            subplot_titles=("Bedtime Screen Time (min)", "Sleep per Night (hrs)")
+        )
+        colors = [CLUSTER_COLORS[1], CLUSTER_COLORS[2]]
+        fig_gap.add_trace(go.Bar(
+            x=means["cluster"], y=means["bedtime"], marker_color=colors,
+            text=means["bedtime"].map("{:.0f}".format), textposition="outside",
+            showlegend=False
+        ), row=1, col=1)
+        fig_gap.add_trace(go.Bar(
+            x=means["cluster"], y=means["sleep"], marker_color=colors,
+            text=means["sleep"].map("{:.2f}".format), textposition="outside",
+            showlegend=False
+        ), row=1, col=2)
+        fig_gap.update_yaxes(range=[0, means["bedtime"].max() * 1.2], row=1, col=1)
+        fig_gap.update_yaxes(range=[6.5, 7.75], row=1, col=2)
+        fig_gap.update_layout(
+            **CHART_LAYOUT,
+            height=380,
+            title="Model 5: More Screen Time, Less Sleep"
+        )
+        st.plotly_chart(fig_gap, width="stretch", theme=None)
+        st.caption(
+            "Cluster 2 has heavier bedtime phone use. Sleep was not used to "
+            "build the clusters. The sleep axis starts at 6.5 hours so the "
+            "gap is visible."
+        )

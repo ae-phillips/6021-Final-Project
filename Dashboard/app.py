@@ -2682,50 +2682,59 @@ with tab7:
               help="Log-odds for the best sleep quality group (score of 5).",
               border=True)
 
-    # Visuals: where it ranks in each model, and the cluster gap
-    rank_left, rank_right = st.columns(2, gap="medium")
+    # Visual: each model's 5 strongest predictors, bedtime screen time in blue
+    st.markdown("##### Top 5 Predictors in Each Model")
 
-    def bedtime_rank(values):
-        ordered = values.abs().sort_values(ascending=False)
-        ordered = ordered[ordered > 0]
-        return list(ordered.index).index("Bedtime Screen Time Minutes") + 1, len(ordered)
+    top5_specs = [
+        ("Model 1: Linear (sleep hours)",
+         lin_c["lasso"]["coefs"].set_index("feature")["coef"],
+         "Change in sleep hours"),
+        ("Model 2: Sleep Hours (under 6.5 hrs)",
+         logit_c["hours"]["lasso"]["coefs"]["Under 6.5 hrs"],
+         "Log-odds"),
+        ("Model 3: Sleep Score (Best group)",
+         logit_c["quality"]["lasso"]["coefs"]["Best (5)"],
+         "Log-odds"),
+    ]
 
-    lin_rank = bedtime_rank(lin_c["lasso"]["coefs"].set_index("feature")["coef"])
-    hours_rank = bedtime_rank(logit_c["hours"]["lasso"]["coefs"]["Under 6.5 hrs"])
-    quality_rank = bedtime_rank(logit_c["quality"]["lasso"]["coefs"]["Best (5)"])
+    top5_cols = st.columns(3, gap="medium")
 
-    with rank_left:
+    for col, (title, values, axis_title) in zip(top5_cols, top5_specs):
+        top5 = values.reindex(values.abs().sort_values(ascending=False).index).head(5)
+        top5 = top5.iloc[::-1]   # strongest at the top
+        is_bedtime = top5.index == "Bedtime Screen Time Minutes"
 
-        ranks = pd.DataFrame({
-            "model": ["Model 3: Sleep Score (Best group)",
-                      "Model 2: Sleep Hours (under 6.5 hrs)",
-                      "Model 1: Linear (sleep hours)"],
-            "rank": [quality_rank[0], hours_rank[0], lin_rank[0]],
-            "of": [quality_rank[1], hours_rank[1], lin_rank[1]],
-        })
-
-        fig_rank = go.Figure(go.Bar(
-            x=[1 / r for r in ranks["rank"]],
-            y=ranks["model"],
+        fig_top = go.Figure(go.Bar(
+            x=top5.values,
+            y=top5.index,
             orientation="h",
-            marker_color=["#4477AA" if r == 1 else "#7F97B8" for r in ranks["rank"]],
-            text=[f"#{r} of {n} predictors" for r, n in zip(ranks["rank"], ranks["of"])],
-            textposition="inside",
-            insidetextanchor="start",
-            textfont=dict(color="white", size=14),
-            hoverinfo="skip"
+            marker_color=["#4477AA" if b else "#CBD5E1" for b in is_bedtime],
+            text=[f"{v:+.2f}" for v in top5.values],
+            textposition="outside",
+            cliponaxis=False,
+            hovertemplate="%{y}<br>%{x:.3f}<extra></extra>"
         ))
-        fig_rank.update_xaxes(visible=False, range=[0, 1.05])
-        fig_rank.update_layout(
-            **CHART_LAYOUT,
-            height=380,
-            title="Where Bedtime Screen Time Ranks Among Predictors"
+        fig_top.add_vline(x=0, line_color="#94A3B8", line_width=1)
+        span = float(top5.abs().max()) * 1.9   # room for labels on both sides
+        fig_top.update_xaxes(range=[-span, span], title=axis_title)
+        fig_top.update_layout(
+            **{k: v for k, v in CHART_LAYOUT.items() if k != "margin"},
+            margin=dict(l=10, r=20, t=60, b=40),
+            height=330,
+            title=dict(text=title, font_size=14)
         )
-        st.plotly_chart(fig_rank, width="stretch", theme=None)
-        st.caption(
-            "Ranked by the size of each Lasso coefficient. A full bar means "
-            "it was the strongest predictor."
-        )
+        with col:
+            st.plotly_chart(fig_top, width="stretch", theme=None)
+
+    st.caption(
+        "Bars show each predictor's Lasso coefficient; bedtime screen time is "
+        "in blue. Numeric predictors are standardized, so coefficients are "
+        "per one standard deviation. Negative means less sleep (Model 1) or a "
+        "lower chance of that group (Models 2 and 3)."
+    )
+
+    # Cluster gap chart, centered below
+    _, rank_right, _ = st.columns([1, 3, 1])
 
     with rank_right:
 

@@ -862,7 +862,7 @@ with tab1:
         "This [Kaggle dataset](https://www.kaggle.com/datasets/harpartapsingh13/sleep-and-doomscrolling-habits-dataset/data) contains synthetic observations related "
         "to screen-time habits, doomscrolling, and sleep patterns. *Why "
         "synthetic data?* Health-related data is heavily regulated due to "
-        "patient-privacy laws. Artificially-generated health data has "
+        "patient privacy laws. Artificially-generated health data has "
         "therefore become a necessary and viable alternative (Gonzales et "
         "al., 2023).",
         help=(

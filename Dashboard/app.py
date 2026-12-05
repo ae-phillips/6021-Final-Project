@@ -837,7 +837,7 @@ with tab1:
     st.markdown(
         "Synthetic data generation usually falls into two categories: "
         "data-driven models (trained on real, individual observations) or "
-        "knowledge-based simulators (trained on clinical guidelines and "
+        "knowledge-based simulators (built on clinical guidelines and "
         "population-level statistics, with no real patients) (Rujas et al., "
         "2025). This Kaggle dataset was generated using the latter approach, "
         "using probability distributions to reflect general, publicly-known "

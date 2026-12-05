@@ -2729,8 +2729,10 @@ with tab7:
     st.caption(
         "Bars show each predictor's Lasso coefficient; bedtime screen time is "
         "in blue. Numeric predictors are standardized, so coefficients are "
-        "per one standard deviation. Negative means less sleep (Model 1) or a "
-        "lower chance of that group (Models 2 and 3)."
+        "per one standard deviation. **Model 1:** negative means less sleep. "
+        "**Model 2:** positive means more likely to sleep under 6.5 hours. "
+        "**Model 3:** negative means less likely to have the best sleep "
+        "quality."
     )
 
     # Cluster gap chart, centered below

@@ -1225,18 +1225,17 @@ with tab1:
         f"from the **{n_non_people} non-doomscrollers**, or could the gaps in "
         "the EDA charts be chance? We **bootstrap** each group 5,000 times "
         "(resampling people with replacement) to get a confidence interval "
-        f"for the difference in means on {len(doom_summary)} sleep outcomes. If the "
-        "interval doesn't include zero, the difference is statistically "
-        "significant."
+        f"for the difference in means on {len(doom_summary)} sleep outcomes."
     )
 
     st.caption(
         "Doomscrollers also differ in other ways (for example, more bedtime "
         "screen time), so these gaps show an association with doomscrolling, "
-        "not proof that it causes worse sleep. Uses the full survey "
-        "(1,000 people); sleep quality score is missing for 40. This uses the "
-        "self-reported doomscroller label, unlike the cluster comparison in "
-        "Model 5, which uses groups the model found on its own."
+        "not proof that it causes worse sleep. The calculations use the full "
+        "data (1,000 observations), where sleep quality score is missing for "
+        "40 respondents. Finally, this section uses the self-reported "
+        "doomscroller label, unlike the cluster comparison in Model 5, which "
+        "uses groups the model found on its own."
     )
 
     doom_adjust = st.toggle(

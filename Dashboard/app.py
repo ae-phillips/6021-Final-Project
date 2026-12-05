@@ -2589,8 +2589,11 @@ with tab7:
             marker=dict(color="#4477AA", size=13),
             text=rows[f"model_{metric}"].map("{:.0%}".format if metric == "accuracy"
                                               else "{:.2f}".format),
-            textposition="top center"
+            textposition="top center",
+            cliponaxis=False
         ))
+        # Extra room above the top row so its label isn't cut off
+        fig.update_yaxes(range=[-0.5, len(rows) - 0.2])
         if metric == "accuracy":
             fig.update_xaxes(tickformat=".0%", range=[0, 1])
         else:
@@ -2638,7 +2641,7 @@ with tab7:
 
     st.markdown(
         "Bedtime screen time was consistently used to predict shorter sleep "
-        "and lower quality sleep\n"
+        "and lower quality sleep:\n"
         "- Hierarchical Clustering had a 22-minute increase in average "
         "bedtime screen time minutes for the group with an average of 0.18 "
         "less hours of sleep/night\n"

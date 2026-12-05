@@ -1903,7 +1903,7 @@ with tab4:
     st.write(
         "Instead of predicting an exact number, logistic regression "
         "predicts which **group** someone falls into. Sleep quality scores "
-        "are grouped into **Poor (2–3)**, **Good (4)** and **Best (5)**. "
+        "are grouped into **Poor (2–3)**, **Good (4)**, and **Best (5)**. "
         "Almost everyone scores a 5, so always guessing Best is already very "
         "accurate; macro F1 and log loss show whether the model does better "
         "than that. Use the switch to compare the model with and without "
@@ -1930,7 +1930,7 @@ with tab5:
         "each person by looking at the most similar people in the "
         "training data. These are the same groups as the sleep quality "
         "logistic regression, and most people are in Best. **No sleep "
-        "variables** (hours, latency, wakeups, fatigue, sleep debt) are used "
+        "variables** (i.e., hours, latency, wakeups, fatigue, sleep debt) are used "
         "as predictors, so the model can't lean on other sleep measures."
     )
 
@@ -2211,7 +2211,7 @@ with tab6:
                 f"{int(best['K'])} clusters give the highest average score "
                 f"({best['silhouette']:.3f}), so the tree is cut into "
                 f"{int(best['K'])} groups. Every score is close to 0, though, "
-                "so even the best split has groups that overlap a lot."
+                "so even the best split has groups that overlap significantly."
             )
 
         # ------------------------------------------
@@ -2297,8 +2297,8 @@ with tab6:
             scores = df["sleep_quality_score"].dropna()
             st.caption(
                 "These groups come from binned sleep quality scores: Poor "
-                "(2–3), Good (4) and Best (5), the same bins used in the KNN "
-                "and logistic regression models. As the EDA shows, the scores "
+                "(2–3), Good (4), and Best (5) (the same bins used in the KNN "
+                "and logistic regression models). As the EDA shows, the scores "
                 f"are heavily skewed: {(scores == 5).mean():.0%} of people "
                 f"scored a 5 and only {scores.isin([2, 3]).mean():.0%} scored "
                 "2–3, so the Poor group is small."
@@ -2367,7 +2367,7 @@ with tab6:
 
             st.caption(
                 f"The silhouette score of {hc['silhouette']:.2f} is low, so "
-                "the two groups overlap a lot (many people could fit in "
+                "the two groups overlap significantly (many people could fit in "
                 "either cluster)."
             )
 

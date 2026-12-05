@@ -2082,12 +2082,6 @@ with tab5:
             "aren't enough for KNN to tell the sleep quality groups apart."
         )
 
-        st.caption(
-            "Without demographics and region (numeric features only), test "
-            f"accuracy is {knn['numeric_only_test_accuracy']:.1%} vs. "
-            f"{knn['test_accuracy']:.1%} with them, so those columns add little."
-        )
-
 
 # ==================================================
 # TAB 6: HIERARCHICAL CLUSTERING
@@ -2373,7 +2367,7 @@ with tab6:
 
             st.caption(
                 f"The silhouette score of {hc['silhouette']:.2f} is low, so "
-                "the two groups overlap a lot; they are tendencies, not "
+                "the two groups overlap a lot — they are tendencies, not "
                 "sharply separate types."
             )
 

@@ -21,14 +21,12 @@ Expansive EDA on the Kaggle data titled ["Sleep & Doomscrolling Habits Dataset"]
 [`Sleep_LR_V1_lasso.ipynb`](03_Lasso_Regularization/Sleep_LR_V1_lasso.ipynb) builds on [`Sleep_LR_V1.ipynb`](02_Models_No_Regularization/Sleep_LR_V1.ipynb) from folder 2 by performing lasso on the linear regression. The lasso is done with an alpha of 0.02 and causes the linear regression to go from having 43 predictors to 8. The test adjusted R-squared rises from 0.141 to 0.187 with lasso and the test RMSE drops from 0.763 to 0.756 with lasso. Bedtime screen time minutes is the most dominant predictor in the regularized linear regression. We are still not satisfied with this linear regression, but notice this trend of bed time screen time minutes being prevalent throughout the models.
 
 ### 📁[`04_Clustering`](./04_Clustering)
-
 [`hierarchical_clustering_no_sleep_vars.ipynb`](04_Clustering/hierarchical_clustering_no_sleep_vars.ipynb)
 
 [`knn_no_sleep_vars.ipynb`](04_Clustering/knn_no_sleep_vars.ipynb)
 
 
 ### 📁[`05_Deliverables_and_Rubric`](./05_Deliverables_and_Rubric)
-
 [`DS_6021_Final_Project_Rubric.pdf`](05_Deliverables_and_Rubric/DS_6021_Final_Project_Rubric.pdf) contains the rubric for our final presentation and dashboard.
 
 This folder will also contain the PowerPoint presentation we deliver to the class and the Claude statement required by the rubric. 

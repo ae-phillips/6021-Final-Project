@@ -838,7 +838,7 @@ with tab1:
         "therefore become a necessary and viable alternative (Gonzales et "
         "al., 2023).",
         help=(
-            "Citation: Gonzales, A., Guruswamy, G., & Smith, S. R. (2023). "
+            "**Citation:** Gonzales, A., Guruswamy, G., & Smith, S. R. (2023). "
             "Synthetic data in health care: A narrative review. *PLOS Digital "
             "Health*, 2(1), e0000082. "
             "https://doi.org/10.1371/journal.pdig.0000082"
@@ -856,7 +856,7 @@ with tab1:
         "associations that reflect those design choices, not as causal "
         "effects or evidence about real people.",
         help=(
-            "Citation: Rujas, M., Martín Gómez del Moral Herranz, R., Fico, "
+            "**Citation:** Rujas, M., Martín Gómez del Moral Herranz, R., Fico, "
             "G., & Merino-Barbancho, B. (2025). Synthetic Data Generation in "
             "Healthcare: A scoping review of reviews on domains, motivations, "
             "and future applications. *International Journal of Medical "
@@ -882,7 +882,11 @@ with tab1:
     o4.metric(
         "Doomscrollers",
         f"{(df['doomscroller'] == 'Yes').mean():.0%}",
-        help="Share of respondents classified as doomscrollers.",
+        help=(
+            "Share of respondents classified as doomscrollers. This yes/no "
+            "label comes with the dataset; it was not assigned afterward "
+            "based on patterns in the screen-time data."
+        ),
         border=True
     )
 
@@ -896,20 +900,22 @@ with tab1:
 
         st.subheader("Key Numerical Variables")
 
-        st.markdown("""
-        - **Bedtime Screen Time:** `bedtime_screen_time_minutes`
-        - **Sleep Duration:** `sleep_hours_per_night`
-        - **Sleep Latency:** `sleep_latency_minutes`
-        - **Sleep Quality Score:** `sleep_quality_score`
-        """)
+        # One bullet per block so Sleep Latency can have its own "?" tooltip;
+        # no gap between them so they still read as one list
+        with st.container(gap=None):
+            st.markdown("- **Bedtime Screen Time:** `bedtime_screen_time_minutes`")
+            st.markdown("- **Sleep Duration:** `sleep_hours_per_night`")
+            st.markdown(
+                "- **Sleep Latency:** `sleep_latency_minutes`",
+                help="The time it takes to transition from being fully awake to asleep."
+            )
+            st.markdown("- **Sleep Quality Score:** `sleep_quality_score`")
 
     with cat_col:
 
         st.subheader("Key Categorical Variables")
 
-        st.markdown("""
-        - **Doomscroller Status:** `doomscroller`
-        """)
+        st.markdown("- **Doomscroller Status:** `doomscroller`")
 
     # ------------------------------------------
     # DATASET PREVIEW  |  MISSING VALUES

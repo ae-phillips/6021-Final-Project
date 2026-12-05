@@ -32,15 +32,15 @@ Expansive EDA on the Kaggle data titled ["Sleep & Doomscrolling Habits Dataset"]
 [`knn_no_sleep_vars.ipynb`](04_Clustering/knn_no_sleep_vars.ipynb)
 
 
-### 📁[`04_Deliverables_and_Rubric`](./04_Deliverables_and_Rubric)
+### 📁[`05_Deliverables_and_Rubric`](./05_Deliverables_and_Rubric)
 
-[`Dashboard`](04_Deliverables_and_Rubric/./Dashboard) contains all the information pertinent to running the dashboard. To run the dashboard from your terminal, have this folder open and type the below commands. Please note that you only need to run the pip install once and then all you should need to do in the future is run the python statement. 
+[`Dashboard`](05_Deliverables_and_Rubric/Dashboard) contains all the information pertinent to running the dashboard. To run the dashboard from your terminal, have this folder open and type the below commands. Please note that you only need to run the pip install once and then all you should need to do in the future is run the python statement. 
 
     pip install -r Dashboard/requirements.txt
     
     python -m streamlit run Dashboard\app.py
     
-[`DS_6021_Final_Project_Rubric.pdf`](04_Deliverables_and_Rubric/DS_6021_Final_Project_Rubric.pdf) contains the rubric for our final presentation and dashboard.
+[`DS_6021_Final_Project_Rubric.pdf`](05_Deliverables_and_Rubric/DS_6021_Final_Project_Rubric.pdf) contains the rubric for our final presentation and dashboard.
 
 The dashboard is also reachable directly via this link: https://ae-phillips.github.io/6021-Final-Project/
 

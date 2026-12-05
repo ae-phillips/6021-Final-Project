@@ -519,12 +519,30 @@ def render_logistic(res, key, outcome_label, show_unregularized=True):
         text = (
             f"The model is right **{test['accuracy']:.0%}** of the time, "
             f"compared with **{base['accuracy']:.0%}** for always guessing "
-            f"**{most_common}**. Macro F1 is {test['macro_f1']:.2f}, so it "
-            f"is much better at some groups than others."
+            f"**{most_common}**. Macro F1, which weighs every group equally, "
+            f"is only {test['macro_f1']:.2f}, so the model struggles to pick "
+            f"out the less common groups."
         )
-        if top_feature:
+        if top_feature == "Bedtime Screen Time Minutes":
             text += (
-                f" **{top_feature}** has the largest effect: more of it makes "
+                f" **{top_feature}** has the largest effect: more screen time "
+                f"makes **{top_group}** {top_sign} likely."
+            )
+        elif top_feature and ": " in top_feature:
+            # Yes/no category: describe the people in it, not "more of it"
+            people = {
+                "Occupation Status: Employed Part-time": "part-time workers",
+            }.get(top_feature, f"people in the {top_feature.split(': ')[1]} group")
+            text += (
+                f" **{top_feature}** has the largest effect: {people} are "
+                f"{top_sign} likely to be in **{top_group}**."
+            )
+        elif top_feature:
+            more_of = {
+                "Sleep Latency Minutes": "taking longer to fall asleep",
+            }.get(top_feature, "higher values")
+            text += (
+                f" **{top_feature}** has the largest effect: {more_of} makes "
                 f"**{top_group}** {top_sign} likely."
             )
         st.info(text)
@@ -1647,9 +1665,9 @@ with tab2:
 
             st.caption(
                 f"Train R² ({ols['train']['r2']:.2f}) is higher than test R² "
-                f"({ols['test']['r2']:.2f}), a sign that some of the "
+                f"({ols['test']['r2']:.2f}) — a sign that some of the "
                 f"{ols['n_features']} predictors are fitting noise. Lasso "
-                "addresses this."
+                "addresses this in the regularized model."
             )
 
     # ------------------------------------------

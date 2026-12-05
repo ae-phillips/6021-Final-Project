@@ -22,11 +22,7 @@ Expansive EDA on the Kaggle data titled ["Sleep & Doomscrolling Habits Dataset"]
 
 ### 📁[`04_Clustering`](./04_Clustering)
 
-[`hierarchical_clustering.ipynb`](04_Clustering/hierarchical_clustering.ipynb) contains our initial attempt at hierarchical clustering. Ultimately this contains incorrect logic as we create the clusters using outcome variables that we then use to compare the clusters. In order to compare the clusters to see if they naturally form with the predictors to make two groups that have different sleep 
-
-[`hierarchical_clustering_no_sleep_vars.ipynb`](04_Clustering/hierarchical_clustering_no_sleep_vars.ipynb) 
-
-[`knn.ipynb`](04_Clustering/knn.ipynb) contains our initial attempt at a K-Nearest Neighbors Model. Ultimately this contains incorrect logic as we 
+[`hierarchical_clustering_no_sleep_vars.ipynb`](04_Clustering/hierarchical_clustering_no_sleep_vars.ipynb)
 
 [`knn_no_sleep_vars.ipynb`](04_Clustering/knn_no_sleep_vars.ipynb)
 

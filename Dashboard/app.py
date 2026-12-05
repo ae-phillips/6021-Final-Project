@@ -98,7 +98,7 @@ with title_col:
 
     # Moon image inline with the title text (embedded so it always loads)
     moon_b64 = base64.b64encode(
-        (Path(__file__).resolve().parent / "assets" / "moon.png").read_bytes()
+        (Path(__file__).resolve().parent / "assets" / "moon_no_stars.png").read_bytes()
     ).decode()
     st.markdown(
         f'# <img src="data:image/png;base64,{moon_b64}" alt="" '

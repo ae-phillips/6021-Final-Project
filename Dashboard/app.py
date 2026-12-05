@@ -90,12 +90,24 @@ header_html = (
 
 st.markdown(header_html, unsafe_allow_html=True)
 
-st.title("🌙 Screen Time & Sleep")
+# Title and subtitle on the left, UVA Data Science logo on the right
+title_col, logo_col = st.columns([6, 1], vertical_alignment="center")
 
-st.write(
-    "Can we predict how well you'll sleep? Exploring relationships "
-    "between digital habits and sleep outcomes using synthetic health data."
-)
+with title_col:
+
+    st.title("🌙 Screen Time & Sleep")
+
+    st.write(
+        "Can we predict how well you'll sleep? Exploring relationships "
+        "between digital habits and sleep outcomes using synthetic health data."
+    )
+
+with logo_col:
+
+    st.image(
+        str(Path(__file__).resolve().parent / "assets" / "uva_data_science_logo_white.png"),
+        width="stretch"
+    )
 
 
 # ==================================================

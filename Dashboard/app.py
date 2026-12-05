@@ -50,8 +50,8 @@ def highlight_missing(row):
 # ==================================================
 
 st.set_page_config(
-    page_title="Screen Time & Sleep",
-    page_icon="🌙",
+    page_title="DS 6021 Final Project: Screen Time and Sleep (UVA Data Science M.S.)",
+    page_icon=str(Path(__file__).resolve().parent / "assets" / "moon_no_stars.png"),
     layout="wide"
 )
 
@@ -2725,16 +2725,16 @@ with tab7:
     st.markdown(
         "Bedtime screen time was consistently used to predict shorter sleep "
         "and lower quality sleep:\n"
-        "- Hierarchical Clustering had a 22-minute increase in average "
-        "bedtime screen time minutes for the group with an average of 0.18 "
-        "less hours of sleep/night\n"
-        "- Dominant Predictor (0.55 log-odds) in the less than 6.5 hours of "
+        "- **Model 1:** Dominant Predictor (-0.269) in the Linear Regression "
+        "predicting Sleep Hours\n"
+        "- **Model 2:** Dominant Predictor (0.55 log-odds) in the less than 6.5 hours of "
         "sleep bin for One-vs.-Rest Regression with Lasso predicting Sleep "
         "Hours\n"
-        "- Dominant Predictor (-0.269) in the Linear Regression predicting "
-        "Sleep Hours\n"
-        "- Predictor (-0.39 log-odds) for the best sleep quality for "
-        "Multinomial Regression with Lasso predicting Sleep Quality"
+        "- **Model 3:** Predictor (-0.39 log-odds) for the best sleep quality "
+        "for Multinomial Regression with Lasso predicting Sleep Quality\n"
+        "- **Model 5:** Hierarchical Clustering had a 22-minute increase in average "
+        "bedtime screen time minutes for the group with an average of 0.18 "
+        "less hours of sleep/night"
     )
 
     # Headline number from each model, side by side
@@ -2750,7 +2750,8 @@ with tab7:
     quality_coef = logit_c["quality"]["lasso"]["coefs"].loc[
         "Bedtime Screen Time Minutes", "Best (5)"]
 
-    e1, e2, e3, e4 = st.columns(4)
+    # Cards follow the model tab order: Model 1, 2, 3, then 5
+    e3, e2, e4, e1 = st.columns(4)
     e1.metric("Model 5: Clustering", f"+{bedtime_gap:.0f} min",
               delta=f"{sleep_gap:.2f} hrs of sleep / night", delta_color="normal",
               help="Bedtime screen time gap between clusters, and the sleep gap.",

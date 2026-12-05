@@ -1,7 +1,8 @@
 # Machine Learning I Final Project💤📱
 ## By: Jacob Ellis, Maddie Smith, Jack Brennan, Anna Phillips, and Hannah Dykens
 ### Is phone usage/doom scrolling a significant predictor in the hours of sleep someone will get?
-### What predictors are significant in predicting a bin of sleep hours for a person?
+  While doom scrolling was only noticeably present in the hierarchical clustering method, bedtime screen time minutes was a recurring predictor across many models.
+### What predictors are significant in predicting a bin of sleep hours or bin of sleep quality category for a person?
 
 
 

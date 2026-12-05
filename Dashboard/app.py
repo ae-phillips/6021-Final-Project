@@ -834,6 +834,26 @@ with tab1:
             "https://doi.org/10.1371/journal.pdig.0000082"
         )
     )
+    st.markdown(
+        "Synthetic data generation usually falls into two categories: "
+        "data-driven models (trained on real, individual observations) or "
+        "knowledge-based simulators (trained on clinical guidelines and "
+        "population-level statistics, with no real patients) (Rujas et al., "
+        "2025). This Kaggle dataset was generated using the latter approach, "
+        "using probability distributions to reflect general, publicly-known "
+        "health trends. Because these relationships were built into the data "
+        "by its creator, the patterns in this dashboard should be read as "
+        "associations that reflect those design choices, not as causal "
+        "effects or evidence about real people.",
+        help=(
+            "Citation: Rujas, M., Martín Gómez del Moral Herranz, R., Fico, "
+            "G., & Merino-Barbancho, B. (2025). Synthetic Data Generation in "
+            "Healthcare: A scoping review of reviews on domains, motivations, "
+            "and future applications. *International Journal of Medical "
+            "Informatics*, 195, 105763. "
+            "https://doi.org/10.1016/j.ijmedinf.2024.105763"
+        )
+    )
 
     # ------------------------------------------
     # HEADLINE NUMBERS

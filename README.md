@@ -42,6 +42,8 @@ Expansive EDA on the Kaggle data titled ["Sleep & Doomscrolling Habits Dataset"]
     
 [`DS_6021_Final_Project_Rubric.pdf`](04_Deliverables_and_Rubric/DS_6021_Final_Project_Rubric.pdf) contains the rubric for our final presentation and dashboard.
 
+The dashboard is also reachable directly via this link: https://ae-phillips.github.io/6021-Final-Project/
+
 
 ### [`.gitignore`](.gitignore)
 This is a standard .gitignore file that we have not edited.

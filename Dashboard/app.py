@@ -2367,8 +2367,8 @@ with tab6:
 
             st.caption(
                 f"The silhouette score of {hc['silhouette']:.2f} is low, so "
-                "the two groups overlap a lot — they are tendencies, not "
-                "sharply separate types."
+                "the two groups overlap a lot (many people could fit in "
+                "either cluster)."
             )
 
     # ==========================================

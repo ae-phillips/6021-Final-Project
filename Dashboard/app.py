@@ -2,6 +2,7 @@
 ### steps to run dashboard: pip install -r Dashboard/requirements.txt (once)
 ### python -m streamlit run Dashboard\app.py
 
+import base64
 import pickle
 from pathlib import Path
 
@@ -49,8 +50,8 @@ def highlight_missing(row):
 # ==================================================
 
 st.set_page_config(
-    page_title="Screen Time & Sleep",
-    page_icon="🌙",
+    page_title="DS 6021: Screen Time and Sleep (UVA Data Science M.S.)",
+    page_icon=str(Path(__file__).resolve().parent / "assets" / "moon_no_stars.png"),
     layout="wide"
 )
 
@@ -90,12 +91,33 @@ header_html = (
 
 st.markdown(header_html, unsafe_allow_html=True)
 
-st.title("🌙 Screen Time & Sleep")
+# Title and subtitle on the left, UVA Data Science logo on the right
+title_col, logo_col = st.columns([6, 1], vertical_alignment="center")
 
-st.write(
-    "Exploring relationships between digital habits "
-    "and sleep outcomes using synthetic data."
-)
+with title_col:
+
+    # Moon image inline with the title text (embedded so it always loads)
+    moon_b64 = base64.b64encode(
+        (Path(__file__).resolve().parent / "assets" / "moon_no_stars.png").read_bytes()
+    ).decode()
+    st.markdown(
+        f'# <img src="data:image/png;base64,{moon_b64}" alt="" '
+        'style="height: 0.95em; vertical-align: -0.12em; margin-right: 0.2em;">'
+        "Screen Time & Sleep",
+        unsafe_allow_html=True
+    )
+
+    st.write(
+        "Can we predict how well you'll sleep? Exploring relationships "
+        "between digital habits and sleep outcomes using synthetic health data."
+    )
+
+with logo_col:
+
+    st.image(
+        str(Path(__file__).resolve().parent / "assets" / "uva_data_science_logo_white.png"),
+        width="stretch"
+    )
 
 
 # ==================================================
@@ -184,19 +206,50 @@ def get_logistic_results(path):
 LOGIT_GROUP_COLORS = {"Poor": "#CC6677", "Good": "#DDCC77", "Best": "#44AA99"}
 
 
-def render_logistic(res, key, outcome_label):
-    """One outcome of the logistic regression tab, with a version switch."""
+MODEL_NAMES = {"OvR": "One-vs-Rest (OvR)", "Multinomial": "Multinomial"}
 
-    version = st.segmented_control(
-        "Model Version",
-        ["No Regularization", "Lasso Regularization"],
-        default="No Regularization",
-        key=f"{key}_version"
-    ) or "No Regularization"
+
+def render_logistic(res, key, outcome_label, show_unregularized=True):
+    """One outcome of the logistic regression tabs.
+
+    With show_unregularized, a switch compares the model with and without
+    Lasso; otherwise only the Lasso model is shown.
+    """
+
+    if show_unregularized:
+        version = st.segmented_control(
+            "Model Version",
+            ["No Regularization", "Lasso Regularization"],
+            default="No Regularization",
+            key=f"{key}_version"
+        ) or "No Regularization"
+    else:
+        version = "Lasso Regularization"
 
     is_lasso = version == "Lasso Regularization"
     m = res["lasso"] if is_lasso else res["unreg"]
     test, base = m["test"], m["baseline_test"]
+
+    # Which candidate won (OvR vs. multinomial) and why
+    chosen = m["chosen"]
+    other = "Multinomial" if chosen == "OvR" else "OvR"
+    val_loss = m["comparison"].set_index("model")["log_loss"]
+    if m["select_by"] == "cv":
+        lower = "lower" if val_loss[chosen] < val_loss[other] else "higher"
+        reason = (
+            f"based on 5-fold cross-validated log loss (it also had the {lower} "
+            f"validation log loss: {val_loss[chosen]:.4f} vs. {val_loss[other]:.4f})"
+        )
+    else:
+        reason = (
+            f"because it had the lower validation log loss "
+            f"({val_loss[chosen]:.4f} vs. {val_loss[other]:.4f})"
+        )
+    st.success(
+        f"**Selected model: {MODEL_NAMES[chosen]}"
+        + (" with Lasso" if is_lasso else "")
+        + f"**, chosen over {MODEL_NAMES[other]} {reason}."
+    )
 
     # ------------------------------------------
     # HEADLINE NUMBERS
@@ -307,8 +360,21 @@ def render_logistic(res, key, outcome_label):
 
         coefs = m["coefs"]
         used = coefs[(coefs != 0).any(axis=1)]
-        top = used.loc[used.abs().max(axis=1).sort_values(ascending=False).index[:12]]
+        ranked = used.abs().max(axis=1).sort_values(ascending=False).index
+
+        # Lasso: show every predictor it kept. No regularization keeps all
+        # of them, so show only the 12 largest.
+        if is_lasso:
+            top = used.loc[ranked]
+            coef_title = f"All {len(top)} Predictors Lasso Kept (log-odds)"
+        else:
+            top = used.loc[ranked[:12]]
+            coef_title = "Largest Coefficients by Group (log-odds)"
         limit = float(np.abs(top.to_numpy()).max()) if len(top) else 1.0
+
+        # Grow the chart so every row stays readable; the chart beside it
+        # uses the same height so the two line up
+        coef_height = max(480, 30 * len(top) + 150)
 
         fig_coef = px.imshow(
             top,
@@ -318,9 +384,9 @@ def render_logistic(res, key, outcome_label):
             zmax=limit,
             aspect="auto",
             labels=dict(x="", y="", color="Coefficient"),
-            title="Largest Coefficients by Group (log-odds)"
+            title=coef_title
         )
-        fig_coef.update_layout(**CHART_LAYOUT, height=480)
+        fig_coef.update_layout(**CHART_LAYOUT, height=coef_height)
 
         st.plotly_chart(fig_coef, width="stretch", theme=None)
         st.caption(
@@ -367,7 +433,7 @@ def render_logistic(res, key, outcome_label):
             fig_cv.update_xaxes(type="log", title="C (smaller = stronger penalty)")
             fig_cv.update_layout(
                 **CHART_LAYOUT,
-                height=480,
+                height=coef_height,
                 title=f"Cross-Validated Log Loss ({m['chosen']})",
                 yaxis_title="CV Log Loss",
                 legend=dict(orientation="h", y=-0.2)
@@ -396,7 +462,7 @@ def render_logistic(res, key, outcome_label):
             ))
             fig_comp.update_layout(
                 **CHART_LAYOUT,
-                height=480,
+                height=coef_height,
                 title="Validation Log Loss",
                 yaxis_title="Log Loss",
                 yaxis_range=[0, comp["log_loss"].max() * 1.15]
@@ -406,11 +472,7 @@ def render_logistic(res, key, outcome_label):
 
         st.caption(
             "One-vs-rest (OvR) fits a separate yes/no model for each group; "
-            "multinomial fits all groups at once. "
-            f"The {m['chosen']} version was chosen"
-            + (" because it had the better cross-validated log loss."
-               if m["select_by"] == "cv" else
-               " because it had the lower validation log loss.")
+            "multinomial fits all groups at once."
         )
 
     # ------------------------------------------
@@ -457,12 +519,30 @@ def render_logistic(res, key, outcome_label):
         text = (
             f"The model is right **{test['accuracy']:.0%}** of the time, "
             f"compared with **{base['accuracy']:.0%}** for always guessing "
-            f"**{most_common}**. Macro F1 is {test['macro_f1']:.2f}, so it "
-            f"is much better at some groups than others."
+            f"**{most_common}**. Macro F1, which weighs every group equally, "
+            f"is only {test['macro_f1']:.2f}, so the model struggles to pick "
+            f"out the less common groups."
         )
-        if top_feature:
+        if top_feature == "Bedtime Screen Time Minutes":
             text += (
-                f" **{top_feature}** has the largest effect: more of it makes "
+                f" **{top_feature}** has the largest effect: more screen time "
+                f"makes **{top_group}** {top_sign} likely."
+            )
+        elif top_feature and ": " in top_feature:
+            # Yes/no category: describe the people in it, not "more of it"
+            people = {
+                "Occupation Status: Employed Part-time": "part-time workers",
+            }.get(top_feature, f"people in the {top_feature.split(': ')[1]} group")
+            text += (
+                f" **{top_feature}** has the largest effect: {people} are "
+                f"{top_sign} likely to be in **{top_group}**."
+            )
+        elif top_feature:
+            more_of = {
+                "Sleep Latency Minutes": "taking longer to fall asleep",
+            }.get(top_feature, "higher values")
+            text += (
+                f" **{top_feature}** has the largest effect: {more_of} makes "
                 f"**{top_group}** {top_sign} likely."
             )
         st.info(text)
@@ -513,7 +593,6 @@ DOOM_OUTCOMES = {
     "daytime_fatigue_score": "Daytime Fatigue Score",
     "number_of_night_wakeups": "Night Wakeups",
     "weekly_sleep_debt_hours": "Weekly Sleep Debt (hours)",
-    "poor_sleep": "Share With Poor Sleep",
 }
 
 DOOM_COLORS = {
@@ -527,7 +606,6 @@ DOOM_COLORS = {
 def doomscroll_bootstrap(path, n_boot=5000, seed=123):
     """Bootstrap the difference in means, doomscrollers minus non-doomscrollers."""
     raw = pd.read_csv(path)
-    raw["poor_sleep"] = (raw["sleep_quality_category"] == "Poor").astype(float)
 
     rng = np.random.default_rng(seed)
     rows, boots = [], {}
@@ -585,14 +663,12 @@ def plain_difference(variable, diff, mean_non):
         return f"{diff:+.1f} hrs of sleep debt per week"
     if variable == "number_of_night_wakeups":
         return f"{diff:+.2f} wakeups per night"
-    if variable == "poor_sleep":
-        return f"{diff * 100:+.0f} percentage points"
     return f"{diff:+.2f} points"
 
 
 
 # Variables measured as 0/1, shown as percentages in the bootstrap comparison
-SHARE_VARS = set(models.BINARIES) | {"poor_sleep", "good_sleep"}
+SHARE_VARS = set(models.BINARIES) | {"poor_sleep", "best_sleep"}
 
 RESULT_COLORS = {
     "Higher in Cluster 2": "#4477AA",
@@ -666,7 +742,6 @@ CHART_LAYOUT = dict(
     margin=dict(l=40, r=20, t=60, b=40),
 )
 
-QUALITY_COLORS = {"Poor": "#CC6677", "Fair": "#DDCC77", "Good": "#44AA99"}
 
 # Cluster 2 is the doomscrolling group, so it gets the same
 # blue as doomscrollers in the EDA tab
@@ -754,13 +829,14 @@ def coefficient_chart(coefs, title, n=10):
 # Holds the model-training progress bar (filled in after the EDA tab)
 loading_slot = st.empty()
 
-tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
+tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs(
     [
         "Dataset Overview and EDA",
         "Model 1: Linear Regression",
-        "Model 2: Logistic Regression",
-        "Model 3: KNN",
-        "Model 4: Hierarchical Clustering",
+        "Model 2: Logistic Regression (Binned Sleep Hours)",
+        "Model 3: Logistic Regression (Binned Sleep Scores)",
+        "Model 4: KNN",
+        "Model 5: Hierarchical Clustering",
         "Conclusions",
     ]
 )
@@ -773,12 +849,48 @@ tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
 
 with tab1:
 
+    # The group dropped sleep_quality_category from every model, so the
+    # EDA page leaves it out of its tables and plot options too
+    eda_df = df.drop(columns=["sleep_quality_category"])
+
 
     st.header("Dataset Overview")
 
-    st.write(
+    # Dataset intro and why it's synthetic, each paragraph with its
+    # citation in a "?" tooltip
+    st.markdown(
         "This [Kaggle dataset](https://www.kaggle.com/datasets/harpartapsingh13/sleep-and-doomscrolling-habits-dataset/data) contains synthetic observations related "
-        "to screen-time habits, doomscrolling, and sleep patterns."
+        "to screen-time habits, doomscrolling, and sleep patterns. *Why "
+        "synthetic data?* Health-related data is heavily regulated due to "
+        "patient privacy laws. Artificially-generated health data has "
+        "therefore become a necessary and viable alternative (Gonzales et "
+        "al., 2023).",
+        help=(
+            "**Citation:** Gonzales, A., Guruswamy, G., & Smith, S. R. (2023). "
+            "Synthetic data in health care: A narrative review. *PLOS Digital "
+            "Health*, 2(1), e0000082. "
+            "https://doi.org/10.1371/journal.pdig.0000082"
+        )
+    )
+    st.markdown(
+        "Synthetic data generation usually falls into two categories: "
+        "data-driven models (trained on real, individual observations) or "
+        "knowledge-based simulators (built on clinical guidelines and "
+        "population-level statistics, with no real patients) (Rujas et al., "
+        "2025). **This Kaggle dataset was generated using the latter approach, "
+        "using probability distributions to reflect general, publicly-known "
+        "health trends.** Because these relationships were built into the data "
+        "by its creator, the patterns in this dashboard should be read as "
+        "associations that reflect those design choices, not as causal "
+        "effects or evidence about real people.",
+        help=(
+            "**Citation:** Rujas, M., Martín Gómez del Moral Herranz, R., Fico, "
+            "G., & Merino-Barbancho, B. (2025). Synthetic Data Generation in "
+            "Healthcare: A scoping review of reviews on domains, motivations, "
+            "and future applications. *International Journal of Medical "
+            "Informatics*, 195, 105763. "
+            "https://doi.org/10.1016/j.ijmedinf.2024.105763"
+        )
     )
 
     # ------------------------------------------
@@ -787,18 +899,37 @@ with tab1:
 
     o1, o2, o3, o4 = st.columns(4)
 
-    o1.metric("Observations", f"{len(df):,}", border=True)
+    # Raw → after preprocessing, with the reason in the "?" tooltip
+    n_obs_clean = int(df["sleep_quality_score"].notna().sum())
+    o1.metric(
+        "Observations",
+        f"{len(df):,} → {n_obs_clean:,}",
+        help=(
+            f"{len(df) - n_obs_clean} observations were dropped during "
+            "preprocessing due to missing `sleep_quality_score`"
+        ),
+        border=True
+    )
     o2.metric("Variables", len(df.columns), border=True)
     o3.metric(
         "Missing Values",
-        f"{df.isna().sum().sum():,}",
-        help="Filled with each variable's median before modeling.",
+        f"{eda_df.isna().sum().sum():,}",
+        help=(
+            "Missing numeric values (caffeine and exercise) were imputed "
+            "with each variable's median before modeling. Missing categories "
+            "were labeled \"Unknown,\" and the 40 rows missing "
+            "`sleep_quality_score` were dropped."
+        ),
         border=True
     )
     o4.metric(
         "Doomscrollers",
         f"{(df['doomscroller'] == 'Yes').mean():.0%}",
-        help="Share of respondents classified as doomscrollers.",
+        help=(
+            "Share of respondents classified as doomscrollers. This yes/no "
+            "label comes with the dataset; it was not assigned afterward "
+            "based on patterns in the screen-time data."
+        ),
         border=True
     )
 
@@ -812,21 +943,22 @@ with tab1:
 
         st.subheader("Key Numerical Variables")
 
-        st.markdown("""
-        - **Bedtime Screen Time:** `bedtime_screen_time_minutes`
-        - **Sleep Duration:** `sleep_hours_per_night`
-        - **Sleep Latency:** `sleep_latency_minutes`
-        - **Sleep Quality Score:** `sleep_quality_score`
-        """)
+        # One bullet per block so Sleep Latency can have its own "?" tooltip;
+        # no gap between them so they still read as one list
+        with st.container(gap=None):
+            st.markdown("- **Bedtime Screen Time:** `bedtime_screen_time_minutes`")
+            st.markdown("- **Sleep Duration:** `sleep_hours_per_night`")
+            st.markdown(
+                "- **Sleep Latency:** `sleep_latency_minutes`",
+                help="The time it takes to transition from being fully awake to asleep."
+            )
+            st.markdown("- **Sleep Quality Score:** `sleep_quality_score`")
 
     with cat_col:
 
         st.subheader("Key Categorical Variables")
 
-        st.markdown("""
-        - **Doomscroller Status:** `doomscroller`
-        - **Sleep Quality Category:** `sleep_quality_category`
-        """)
+        st.markdown("- **Doomscroller Status:** `doomscroller`")
 
     # ------------------------------------------
     # DATASET PREVIEW  |  MISSING VALUES
@@ -839,7 +971,7 @@ with tab1:
         st.subheader("Dataset Preview")
 
         st.dataframe(
-            style_table(df.head(10)),
+            style_table(eda_df.head(10)).format(precision=2),  # floats to 2 decimals
             width="stretch",
             height=320,
             hide_index=True
@@ -850,10 +982,10 @@ with tab1:
         st.subheader("Missing Values by Variable")
 
         missing = pd.DataFrame({
-            "Variable": df.columns,
-            "Missing Values": df.isna().sum().values,
+            "Variable": eda_df.columns,
+            "Missing Values": eda_df.isna().sum().values,
             "Percent Missing": (
-                df.isna().mean().values * 100
+                eda_df.isna().mean().values * 100
             ).round(2)
         })
 
@@ -882,10 +1014,17 @@ with tab1:
             }
         )
 
+    category_counts = df["sleep_quality_category"].value_counts()
+
     st.info(
         "**Preprocessing Note**: Missing numerical values were imputed using "
         "the median of each variable. Median imputation was selected "
-        "to reduce the influence of extreme values and skewed distributions."
+        "to reduce the influence of extreme values and skewed distributions. "
+        "We also dropped `sleep_quality_category`: its three groups were "
+        "oddly even ("
+        + ", ".join(f"{n} {g}" for g, n in category_counts.items())
+        + ") and didn't match the heavily skewed sleep quality scores, so we "
+        "use only the numerical `sleep_quality_score`."
     )
 
     # ==========================================
@@ -977,8 +1116,7 @@ with tab1:
             "Sleep Duration": "sleep_hours_per_night",
             "Sleep Latency": "sleep_latency_minutes",
             "Sleep Quality Score": "sleep_quality_score",
-            "Doomscroller Status": "doomscroller",
-            "Sleep Quality Category": "sleep_quality_category"
+            "Doomscroller Status": "doomscroller"
         }
 
         selected_distribution = st.selectbox(
@@ -988,22 +1126,15 @@ with tab1:
 
         selected_var = distribution_options[selected_distribution]
 
-        # Categorical variables: one colored bar per group
-        if selected_var in ["doomscroller", "sleep_quality_category"]:
-
-            if selected_var == "doomscroller":
-                bar_colors = group_colors
-                bar_order = ["Yes", "No"]
-            else:
-                bar_colors = QUALITY_COLORS
-                bar_order = ["Poor", "Fair", "Good"]
+        # Doomscroller status is categorical: one colored bar per group
+        if selected_var == "doomscroller":
 
             fig_hist = px.histogram(
                 plot_df,
                 x=selected_var,
                 color=selected_var,
-                color_discrete_map=bar_colors,
-                category_orders={selected_var: bar_order},
+                color_discrete_map=group_colors,
+                category_orders={selected_var: ["Yes", "No"]},
                 title=f"Distribution of {selected_distribution}",
                 labels={selected_var: selected_distribution}
             )
@@ -1173,18 +1304,17 @@ with tab1:
         f"from the **{n_non_people} non-doomscrollers**, or could the gaps in "
         "the EDA charts be chance? We **bootstrap** each group 5,000 times "
         "(resampling people with replacement) to get a confidence interval "
-        "for the difference in means on seven sleep outcomes. If the "
-        "interval doesn't include zero, the difference is statistically "
-        "significant."
+        f"for the difference in means on {len(doom_summary)} sleep outcomes."
     )
 
     st.caption(
         "Doomscrollers also differ in other ways (for example, more bedtime "
         "screen time), so these gaps show an association with doomscrolling, "
-        "not proof that it causes worse sleep. Uses the full survey "
-        "(1,000 people); sleep quality score is missing for 40. This uses the "
-        "self-reported doomscroller label, unlike the cluster comparison in "
-        "Model 4, which uses groups the model found on its own."
+        "not proof that it causes worse sleep. The calculations use the full "
+        "data (1,000 observations), where sleep quality score is missing for "
+        "40 respondents. *Note: This section uses the self-reported "
+        "doomscroller label, unlike the cluster comparison in Model 5, which "
+        "uses groups the model found on its own.*"
     )
 
     doom_adjust = st.toggle(
@@ -1244,44 +1374,12 @@ with tab1:
     d4.metric("Bootstrap Resamples", "5,000", border=True)
 
     # ------------------------------------------
-    # POOR SLEEP SHARE  |  EFFECT SIZES
+    # EFFECT SIZES  |  TAKEAWAY
     # ------------------------------------------
 
-    poor = doom_summary.set_index("variable").loc["poor_sleep"]
+    effect_left, effect_right = st.columns([3, 2], gap="medium")
 
-    share_left, share_right = st.columns(2, gap="medium")
-
-    with share_left:
-
-        st.subheader("Share With Poor Sleep")
-
-        fig_poor = go.Figure(go.Bar(
-            x=["Doomscrollers", "Non-Doomscrollers"],
-            y=[poor["mean_doom"], poor["mean_non"]],
-            marker_color=["#4477AA", "#EE8866"],
-            text=[f"{poor['mean_doom']:.0%}", f"{poor['mean_non']:.0%}"],
-            textposition="outside",
-            textfont_size=16
-        ))
-        fig_poor.update_yaxes(
-            tickformat=".0%",
-            range=[0, max(poor["mean_doom"], poor["mean_non"]) * 1.25]
-        )
-        fig_poor.update_layout(
-            **CHART_LAYOUT,
-            height=420,
-            title="Share Reporting Poor Sleep Quality",
-            yaxis_title="Share of Group"
-        )
-
-        st.plotly_chart(fig_poor, width="stretch", theme=None)
-
-        st.caption(
-            f"Difference: {poor['plain']} ({doom_level} CI "
-            f"{poor['lo'] * 100:+.0f} to {poor['hi'] * 100:+.0f} points)."
-        )
-
-    with share_right:
+    with effect_left:
 
         st.subheader("How Big Are the Differences?")
 
@@ -1319,13 +1417,39 @@ with tab1:
             "non-doomscrollers."
         )
 
+    with effect_right:
+
+        st.subheader("Takeaway")
+
+        s_doom = doom_summary.set_index("variable")
+        n_sig = int(doom_summary["significant"].sum())
+
+        st.info(
+            f"**{n_sig} of {len(doom_summary)}** outcomes differ significantly. "
+            f"Doomscrollers get about **{abs(s_doom.loc['sleep_hours_per_night', 'diff']) * 60:.0f} "
+            f"fewer minutes** of sleep a night, take "
+            f"**{s_doom.loc['sleep_latency_minutes', 'diff']:.0f} minutes longer** to "
+            f"fall asleep, and wake up more often "
+            f"({s_doom.loc['number_of_night_wakeups', 'mean_doom']:.1f} vs. "
+            f"{s_doom.loc['number_of_night_wakeups', 'mean_non']:.1f} times a night)."
+        )
+
+        bigger = doom_summary[doom_summary["size"].isin(["medium", "large"])]
+        if len(bigger):
+            st.caption(
+                "By effect size, "
+                + "; ".join(f"{r.label.lower()} is {r.size} (d = {r.d:+.2f})"
+                            for r in bigger.itertuples())
+                + "."
+            )
+
     # ------------------------------------------
     # CONFIDENCE INTERVALS, ONE PER OUTCOME
     # ------------------------------------------
 
     st.subheader("Difference in Means With Confidence Intervals")
 
-    numeric = doom_summary[doom_summary["variable"] != "poor_sleep"]
+    numeric = doom_summary
 
     for start in range(0, len(numeric), 3):
         ci_cols = st.columns(3, gap="medium")
@@ -1374,58 +1498,22 @@ with tab1:
     )
 
     # ------------------------------------------
-    # RESULTS TABLE  |  TAKEAWAY
+    # RESULTS TABLE
     # ------------------------------------------
 
-    table_left, table_right = st.columns([3, 2], gap="medium")
+    st.subheader("All Results")
 
-    def fmt_doom(value, variable):
-        return f"{value:.0%}" if variable == "poor_sleep" else f"{value:.2f}"
+    doom_table = pd.DataFrame({
+        "Outcome": doom_summary["label"],
+        "Doomscrollers": doom_summary["mean_doom"].map("{:.2f}".format),
+        "Non-Doomscrollers": doom_summary["mean_non"].map("{:.2f}".format),
+        "Difference": doom_summary["plain"],
+        "CI": [f"{lo:+.2f} to {hi:+.2f}" for lo, hi in zip(doom_summary["lo"], doom_summary["hi"])],
+        "Cohen's d": [f"{d:+.2f} ({sz})" for d, sz in zip(doom_summary["d"], doom_summary["size"])],
+        "Significant": np.where(doom_summary["significant"], "Yes", "No"),
+    })
 
-    with table_left:
-
-        st.subheader("All Results")
-
-        doom_table = pd.DataFrame({
-            "Outcome": doom_summary["label"],
-            "Doomscrollers": [fmt_doom(v, k) for v, k in zip(doom_summary["mean_doom"], doom_summary["variable"])],
-            "Non-Doomscrollers": [fmt_doom(v, k) for v, k in zip(doom_summary["mean_non"], doom_summary["variable"])],
-            "Difference": doom_summary["plain"],
-            "CI": [
-                f"{lo * 100:+.0f} to {hi * 100:+.0f} pts" if k == "poor_sleep"
-                else f"{lo:+.2f} to {hi:+.2f}"
-                for lo, hi, k in zip(doom_summary["lo"], doom_summary["hi"], doom_summary["variable"])
-            ],
-            "Cohen's d": [f"{d:+.2f} ({s})" for d, s in zip(doom_summary["d"], doom_summary["size"])],
-            "Significant": np.where(doom_summary["significant"], "Yes", "No"),
-        })
-
-        st.dataframe(style_table(doom_table), width="stretch", hide_index=True)
-
-    with table_right:
-
-        st.subheader("Takeaway")
-
-        s = doom_summary.set_index("variable")
-        n_sig = int(doom_summary["significant"].sum())
-
-        st.info(
-            f"**{n_sig} of {len(doom_summary)}** outcomes differ significantly. "
-            f"Doomscrollers get about **{abs(s.loc['sleep_hours_per_night', 'diff']) * 60:.0f} "
-            f"fewer minutes** of sleep a night, take "
-            f"**{s.loc['sleep_latency_minutes', 'diff']:.0f} minutes longer** to "
-            f"fall asleep, and are more likely to report Poor sleep "
-            f"({poor['mean_doom']:.0%} vs. {poor['mean_non']:.0%})."
-        )
-
-        bigger = doom_summary[doom_summary["size"].isin(["medium", "large"])]
-        if len(bigger):
-            st.caption(
-                "By effect size, "
-                + "; ".join(f"{r.label.lower()} is {r.size} (d = {r.d:+.2f})"
-                            for r in bigger.itertuples())
-                + "."
-            )
+    st.dataframe(style_table(doom_table), width="stretch", hide_index=True)
 
 
 # ==================================================
@@ -1487,7 +1575,7 @@ with tab2:
 
     st.write(
         "How many **hours of sleep** does someone get per night, based on "
-        "their screen time, doomscrolling, lifestyle and demographics? "
+        "their screen time, doomscrolling, lifestyle, and demographics? "
         "We fit an ordinary linear regression first, then a **Lasso** "
         "version that shrinks weak predictors to zero."
     )
@@ -1577,9 +1665,9 @@ with tab2:
 
             st.caption(
                 f"Train R² ({ols['train']['r2']:.2f}) is higher than test R² "
-                f"({ols['test']['r2']:.2f}), a sign that some of the "
+                f"({ols['test']['r2']:.2f}) — a sign that some of the "
                 f"{ols['n_features']} predictors are fitting noise. Lasso "
-                "addresses this."
+                "addresses this in the regularized model."
             )
 
     # ------------------------------------------
@@ -1782,71 +1870,68 @@ with tab2:
 
 
 # ==================================================
-# TAB 3: LOGISTIC REGRESSION
+# TAB 3: LOGISTIC REGRESSION (BINNED SLEEP HOURS)
 # ==================================================
 
 with tab3:
 
-    st.header("Model 2: Logistic Regression")
+    st.header("Model 2: Logistic Regression (Binned Sleep Hours)")
 
     st.write(
         "Instead of predicting an exact number, logistic regression "
-        "predicts which **group** someone falls into. We bin two sleep "
-        "outcomes into groups and fit each one with and without **Lasso** "
-        "regularization. Use the switch in each tab to compare versions."
+        "predicts which **group** someone falls into. Hours of sleep per "
+        "night are split into **six bins**, from under 6.5 hours to over "
+        "8.5 hours, chosen so the groups are fairly even in size. With six "
+        "groups, guessing gets only about one in four right. The model uses "
+        "**Lasso** regularization, which shrinks weak predictors to zero."
     )
 
     logit = get_logistic_results(CLEAN_PATH)
 
-    sub_quality, sub_hours = st.tabs(
-        ["Sleep Quality (3 Groups)", "Sleep Hours (6 Groups)"]
-    )
+    render_logistic(logit["hours"], "hours", "Sleep Hours Group",
+                    show_unregularized=False)
 
-    with sub_quality:
-
-        st.write(
-            "Sleep quality scores are grouped into **Poor (2–3)**, "
-            "**Good (4)** and **Best (5)**. Almost everyone scores a 5, so "
-            "always guessing Best is already very accurate. Macro F1 and "
-            "log loss show whether the model does better than that."
-        )
-
-        render_logistic(logit["quality"], "quality", "Sleep Quality Group")
-
-    with sub_hours:
-
-        st.write(
-            "Hours of sleep per night are split into **six bins**, from "
-            "under 6.5 hours to over 8.5 hours, chosen so the groups are "
-            "fairly even in size. With six groups, guessing gets only about "
-            "one in four right."
-        )
-
-        render_logistic(logit["hours"], "hours", "Sleep Hours Group")
-
-        st.caption(
-            "The Lasso version reproduces "
-            "Lasso_MVR_Binned_Sleep_Hours_v1.ipynb. No notebook fit this "
-            "outcome without regularization, so the No Regularization "
-            "version was added for the dashboard using the same bins, "
-            "predictors and train/test split."
-        )
 
 # ==================================================
-# TAB 4: KNN
+# TAB 4: LOGISTIC REGRESSION (BINNED SLEEP SCORES)
 # ==================================================
 
 with tab4:
 
-    st.header("Model 3: K-Nearest Neighbors")
+    st.header("Model 3: Logistic Regression (Binned Sleep Scores)")
+
+    st.write(
+        "Instead of predicting an exact number, logistic regression "
+        "predicts which **group** someone falls into. Sleep quality scores "
+        "are grouped into **Poor (2–3)**, **Good (4)**, and **Best (5)**. "
+        "Almost everyone scores a 5, so always guessing Best is already very "
+        "accurate; macro F1 and log loss show whether the model does better "
+        "than that. Use the switch to compare the model with and without "
+        "**Lasso** regularization."
+    )
+
+    logit = get_logistic_results(CLEAN_PATH)
+
+    render_logistic(logit["quality"], "quality", "Sleep Quality Group")
+
+
+# ==================================================
+# TAB 5: KNN
+# ==================================================
+
+with tab5:
+
+    st.header("Model 4: K-Nearest Neighbors")
 
     st.write(
         "Can we predict whether someone's sleep quality score is "
-        "**Poor (2–3), Good (4) or Best (5)** from their screen time, "
-        "doomscrolling, lifestyle and demographics? KNN classifies "
+        "**Poor (2–3), Good (4), or Best (5)** from their screen time, "
+        "doomscrolling, lifestyle, and demographics? KNN classifies "
         "each person by looking at the most similar people in the "
         "training data. These are the same groups as the sleep quality "
-        "logistic regression, and most people are in Best."
+        "logistic regression, and most people are in Best. **No sleep "
+        "variables** (i.e., hours, latency, wakeups, fatigue, sleep debt) are used "
+        "as predictors, so the model can't lean on other sleep measures."
     )
 
     knn = get_knn_results(CLEAN_PATH)
@@ -1993,25 +2078,26 @@ with tab4:
         )
 
         st.caption(
-            "Without demographics and region (numeric features only), test "
-            f"accuracy is {knn['numeric_only_test_accuracy']:.1%} vs. "
-            f"{knn['test_accuracy']:.1%} with them, so those columns add little."
+            "With sleep variables left out, behavior and demographics alone "
+            "aren't enough for KNN to tell the sleep quality groups apart."
         )
 
 
 # ==================================================
-# TAB 5: HIERARCHICAL CLUSTERING
+# TAB 6: HIERARCHICAL CLUSTERING
 # ==================================================
 
-with tab5:
+with tab6:
 
-    st.header("Model 4: Hierarchical Clustering")
+    st.header("Model 5: Hierarchical Clustering")
 
     st.write(
-        "Without telling the model anything about sleep quality, "
+        "Using only behavior and demographics, with **no sleep variables**, "
         "do people fall into natural groups? Hierarchical clustering "
         "repeatedly merges the most similar people (Gower distance, "
-        "complete linkage) into a tree, which we cut into clusters."
+        "complete linkage) into a tree, which we cut into clusters. Because "
+        "sleep was left out, any sleep difference between the clusters is "
+        "not built in."
     )
 
     hc = get_clustering_results(CLEAN_PATH)
@@ -2117,6 +2203,17 @@ with tab5:
 
             st.plotly_chart(fig_sil, width="stretch", theme=None)
 
+            best = sil.loc[sil["silhouette"].idxmax()]
+            st.caption(
+                "The silhouette score measures how well each person fits "
+                "their own cluster compared with the nearest other cluster "
+                "(from −1 to 1; higher is better). "
+                f"{int(best['K'])} clusters give the highest average score "
+                f"({best['silhouette']:.3f}), so the tree is cut into "
+                f"{int(best['K'])} groups. Every score is close to 0, though, "
+                "so even the best split has groups that overlap significantly."
+            )
+
         # ------------------------------------------
         # WHAT SEPARATES THE CLUSTERS  |  SLEEP QUALITY
         # ------------------------------------------
@@ -2182,11 +2279,13 @@ with tab5:
                 x="cluster",
                 y="share",
                 color="category",
-                color_discrete_map=QUALITY_COLORS,
-                category_orders={"category": ["Poor", "Fair", "Good"]},
+                color_discrete_map={
+                    g: LOGIT_GROUP_COLORS[g.split(" ")[0]] for g in models.QUALITY_ORDER
+                },
+                category_orders={"category": models.QUALITY_ORDER},
                 text=quality["share"].map("{:.0%}".format),
-                labels={"cluster": "", "share": "Share of Cluster", "category": "Sleep Quality"},
-                title="Sleep Quality Was Not Used to Build the Clusters"
+                labels={"cluster": "", "share": "Share of Cluster",
+                        "category": "Sleep Quality Score"}
             )
 
             fig_quality.update_yaxes(tickformat=".0%")
@@ -2194,6 +2293,16 @@ with tab5:
             fig_quality.update_layout(**CHART_LAYOUT, height=460)
 
             st.plotly_chart(fig_quality, width="stretch", theme=None)
+
+            scores = df["sleep_quality_score"].dropna()
+            st.caption(
+                "These groups come from binned sleep quality scores: Poor "
+                "(2–3), Good (4), and Best (5) (the same bins used in the KNN "
+                "and logistic regression models). As the EDA shows, the scores "
+                f"are heavily skewed: {(scores == 5).mean():.0%} of people "
+                f"scored a 5 and only {scores.isin([2, 3]).mean():.0%} scored "
+                "2–3, so the Poor group is small."
+            )
 
         # ------------------------------------------
         # COMPARE ONE VARIABLE  |  TAKEAWAY
@@ -2241,25 +2350,25 @@ with tab5:
 
             data_hc = hc["data"]
             doom_share = data_hc.groupby("cluster")["doomscroller"].mean()
-            poor_share = hc["quality_by_cluster"]["Poor"]
-            good_share = hc["quality_by_cluster"]["Good"]
+            poor_share = hc["quality_by_cluster"]["Poor (2-3)"]
+            best_share = hc["quality_by_cluster"]["Best (5)"]
             debt = hc["outcome_means"]["weekly_sleep_debt_hours"]
 
             st.info(
                 f"The clusters split people by doomscrolling: "
                 f"**{doom_share[2]:.0%}** of Cluster 2 are doomscrollers, "
                 f"compared with **{doom_share[1]:.0%}** of Cluster 1. "
-                f"Cluster 2 also sleeps worse: **{poor_share[2]:.0%}** have "
-                f"Poor sleep (vs. {poor_share[1]:.0%}), only "
-                f"{good_share[2]:.0%} have Good sleep (vs. {good_share[1]:.0%}), "
+                f"Cluster 2 also sleeps worse: **{poor_share[2]:.0%}** have a "
+                f"Poor sleep quality score of 2-3 (vs. {poor_share[1]:.0%}), only "
+                f"{best_share[2]:.0%} have the Best score of 5 (vs. {best_share[1]:.0%}), "
                 f"and they carry {debt[2]:.1f} hours of weekly sleep debt "
                 f"(vs. {debt[1]:.1f})."
             )
 
             st.caption(
                 f"The silhouette score of {hc['silhouette']:.2f} is low, so "
-                "the two groups overlap a lot; they are tendencies, not "
-                "sharply separate types."
+                "the two groups overlap significantly (many people could fit in "
+                "either cluster)."
             )
 
     # ==========================================
@@ -2275,8 +2384,8 @@ with tab5:
 
         st.write(
             "The hierarchical clustering split people into two groups: "
-            f"**Cluster 1** (n = {n_1}, mostly non-doomscrollers) and "
-            f"**Cluster 2** (n = {n_2}, mostly doomscrollers). We "
+            f"**Cluster 1** (n = {n_1}, lighter bedtime phone use) and "
+            f"**Cluster 2** (n = {n_2}, heavier bedtime phone use). We "
             f"**bootstrap** each group {boot['n_boot']:,} times "
             "(resampling people with replacement) to get a confidence "
             "interval for the difference in means on every variable."
@@ -2350,7 +2459,7 @@ with tab5:
                     outcomes,
                     f"Difference in Sleep Outcomes ({level:.1%} CI)"
                     if adjust else "Difference in Sleep Outcomes (95% CI)",
-                    height=320
+                    height=440
                 ),
                 width="stretch",
                 theme=None
@@ -2366,11 +2475,12 @@ with tab5:
             st.info(
                 f"**{n_sig_out} of {len(outcomes)}** sleep outcomes differ "
                 f"significantly, even though none of them were used to "
-                f"build the clusters. Cluster 2 has "
-                f"**{o.loc['poor_sleep', 'mean_2']:.0%}** with Poor sleep "
-                f"(vs. {o.loc['poor_sleep', 'mean_1']:.0%}) and "
-                f"**{o.loc['weekly_sleep_debt_hours', 'diff']:.1f} more hours** "
-                f"of weekly sleep debt."
+                f"build the clusters. Cluster 2 sleeps about "
+                f"**{abs(o.loc['sleep_hours_per_night', 'diff']) * 60:.0f} fewer minutes** "
+                f"a night, takes **{o.loc['sleep_latency_minutes', 'diff']:.0f} minutes longer** "
+                f"to fall asleep, and carries "
+                f"**{o.loc['weekly_sleep_debt_hours', 'diff']:.1f} more hours** of "
+                f"weekly sleep debt."
             )
 
             not_sig = inputs.loc[~inputs["significant"], "label"].tolist()
@@ -2497,13 +2607,256 @@ with tab5:
 
 
 # ==================================================
-# TAB 6: CONCLUSIONS
+# TAB 7: CONCLUSIONS
 # ==================================================
 
-with tab6:
+with tab7:
 
     st.header("Conclusions")
 
-    st.write(
-        "Overall findings across the four models will go here."
+    lin_c = get_linear_results(CLEAN_PATH)
+    logit_c = get_logistic_results(CLEAN_PATH)
+    knn_c = get_knn_results(CLEAN_PATH)
+    hc_c = get_clustering_results(CLEAN_PATH)
+
+    # ==========================================
+    # TAKEAWAY 1: MODEL PERFORMANCE
+    # ==========================================
+
+    st.subheader("1. How Well the Models Predicted Sleep")
+
+    st.markdown(
+        "Most of our models did not perform very well when looking at the "
+        "test metrics of adjusted R2, RMSE, accuracy, log loss, and macro F1 "
+        "due to an inability to consistently predict beyond the most "
+        "common sleep hours and sleep quality scores."
     )
+
+    # Each classifier's test results next to always guessing the most
+    # common group
+    perf = pd.DataFrame([
+        {"model": "Model 2: Logistic (Sleep Hours, Lasso)",
+         **{f"model_{k}": v for k, v in logit_c["hours"]["lasso"]["test"].items()},
+         **{f"base_{k}": v for k, v in logit_c["hours"]["lasso"]["baseline_test"].items()}},
+        {"model": "Model 3: Logistic (Sleep Score, No Reg.)",
+         **{f"model_{k}": v for k, v in logit_c["quality"]["unreg"]["test"].items()},
+         **{f"base_{k}": v for k, v in logit_c["quality"]["unreg"]["baseline_test"].items()}},
+        {"model": "Model 3: Logistic (Sleep Score, Lasso)",
+         **{f"model_{k}": v for k, v in logit_c["quality"]["lasso"]["test"].items()},
+         **{f"base_{k}": v for k, v in logit_c["quality"]["lasso"]["baseline_test"].items()}},
+        {"model": "Model 4: KNN (Sleep Score)",
+         "model_accuracy": knn_c["test_accuracy"],
+         "base_accuracy": knn_c["baseline_accuracy"]},
+    ])
+
+    def dumbbell(metric, title, axis_title):
+        rows = perf.dropna(subset=[f"model_{metric}"]).iloc[::-1]
+        fig = go.Figure()
+        for _, r in rows.iterrows():
+            fig.add_trace(go.Scatter(
+                x=[r[f"base_{metric}"], r[f"model_{metric}"]],
+                y=[r["model"], r["model"]],
+                mode="lines",
+                line=dict(color="#CBD5E1", width=4),
+                showlegend=False,
+                hoverinfo="skip"
+            ))
+        fig.add_trace(go.Scatter(
+            x=rows[f"base_{metric}"], y=rows["model"],
+            mode="markers", name="Always guessing the most common group",
+            marker=dict(color="#94A3B8", size=13)
+        ))
+        fig.add_trace(go.Scatter(
+            x=rows[f"model_{metric}"], y=rows["model"],
+            mode="markers+text", name="Model",
+            marker=dict(color="#4477AA", size=13),
+            text=rows[f"model_{metric}"].map("{:.0%}".format if metric == "accuracy"
+                                              else "{:.2f}".format),
+            textposition="top center",
+            cliponaxis=False
+        ))
+        # Extra room above the top row so its label isn't cut off
+        fig.update_yaxes(range=[-0.5, len(rows) - 0.2])
+        if metric == "accuracy":
+            fig.update_xaxes(tickformat=".0%", range=[0, 1])
+        else:
+            top_value = rows[[f"base_{metric}", f"model_{metric}"]].max().max()
+            fig.update_xaxes(range=[0, top_value * 1.25])
+        fig.update_layout(
+            **CHART_LAYOUT,
+            height=380,
+            title=title,
+            xaxis_title=axis_title,
+            legend=dict(orientation="h", y=-0.25)
+        )
+        return fig
+
+    perf_left, perf_right = st.columns(2, gap="medium")
+
+    with perf_left:
+        st.plotly_chart(
+            dumbbell("accuracy", "Test Accuracy vs. Guessing", "Test Accuracy"),
+            width="stretch", theme=None
+        )
+
+    with perf_right:
+        st.plotly_chart(
+            dumbbell("macro_f1", "Macro F1 vs. Guessing", "Macro F1 (higher is better)"),
+            width="stretch", theme=None
+        )
+
+    st.caption(
+        "Grey dots: always guessing the most common sleep group. Blue dots: "
+        "each model. Most blue dots sit on or near the grey ones. Model 1 "
+        "(linear regression) explains only about "
+        f"{lin_c['lasso']['test']['r2']:.0%} of the variation in sleep hours "
+        f"(test R² with Lasso), with a typical error of "
+        f"{lin_c['lasso']['test']['rmse']:.2f} hours."
+    )
+
+    st.divider()
+
+    # ==========================================
+    # TAKEAWAY 2: BEDTIME SCREEN TIME
+    # ==========================================
+
+    st.subheader("2. Bedtime Screen Time Stood Out Across Models")
+
+    st.markdown(
+        "Bedtime screen time was consistently used to predict shorter sleep "
+        "and lower quality sleep:\n"
+        "- **Model 1:** Dominant Predictor (-0.269) in the Linear Regression "
+        "predicting Sleep Hours\n"
+        "- **Model 2:** Dominant Predictor (0.55 log-odds) in the less than 6.5 hours of "
+        "sleep bin for One-vs.-Rest Regression with Lasso predicting Sleep "
+        "Hours\n"
+        "- **Model 3:** Predictor (-0.39 log-odds) for the best sleep quality "
+        "for Multinomial Regression with Lasso predicting Sleep Quality\n"
+        "- **Model 5:** Hierarchical Clustering had a 22-minute increase in average "
+        "bedtime screen time minutes for the group with an average of 0.18 "
+        "less hours of sleep/night"
+    )
+
+    # Headline number from each model, side by side
+    profile_c = hc_c["profile"]
+    bedtime_gap = (profile_c.loc["bedtime_screen_time_minutes", 2]
+                   - profile_c.loc["bedtime_screen_time_minutes", 1])
+    sleep_gap = (hc_c["outcome_means"].loc[2, "sleep_hours_per_night"]
+                 - hc_c["outcome_means"].loc[1, "sleep_hours_per_night"])
+    lin_coef = lin_c["lasso"]["coefs"].set_index("feature").loc[
+        "Bedtime Screen Time Minutes", "coef"]
+    hours_coef = logit_c["hours"]["lasso"]["coefs"].loc[
+        "Bedtime Screen Time Minutes", "Under 6.5 hrs"]
+    quality_coef = logit_c["quality"]["lasso"]["coefs"].loc[
+        "Bedtime Screen Time Minutes", "Best (5)"]
+
+    # Cards follow the model tab order: Model 1, 2, 3, then 5
+    e3, e2, e4, e1 = st.columns(4)
+    e1.metric("Model 5: Clustering", f"+{bedtime_gap:.0f} min",
+              delta=f"{sleep_gap:.2f} hrs of sleep / night", delta_color="normal",
+              help="Bedtime screen time gap between clusters, and the sleep gap.",
+              border=True)
+    e2.metric("Model 2: Sleep Hours (OvR, Lasso)", f"{hours_coef:+.2f}",
+              help="Log-odds for the under 6.5 hours of sleep group.",
+              border=True)
+    e3.metric("Model 1: Linear Regression", f"{lin_coef:+.3f}",
+              help="Change in sleep hours per standard deviation of bedtime "
+                   "screen time (Lasso).",
+              border=True)
+    e4.metric("Model 3: Sleep Score (Multinomial, Lasso)", f"{quality_coef:+.2f}",
+              help="Log-odds for the best sleep quality group (score of 5).",
+              border=True)
+
+    # Visual: each model's 5 strongest predictors, bedtime screen time in blue
+    st.markdown("##### Top 5 Predictors in Each Model")
+
+    top5_specs = [
+        ("Model 1: Linear (sleep hours)",
+         lin_c["lasso"]["coefs"].set_index("feature")["coef"],
+         "Change in sleep hours"),
+        ("Model 2: Sleep Hours (under 6.5 hrs)",
+         logit_c["hours"]["lasso"]["coefs"]["Under 6.5 hrs"],
+         "Log-odds"),
+        ("Model 3: Sleep Score (Best group)",
+         logit_c["quality"]["lasso"]["coefs"]["Best (5)"],
+         "Log-odds"),
+    ]
+
+    top5_cols = st.columns(3, gap="medium")
+
+    for col, (title, values, axis_title) in zip(top5_cols, top5_specs):
+        top5 = values.reindex(values.abs().sort_values(ascending=False).index).head(5)
+        top5 = top5.iloc[::-1]   # strongest at the top
+        is_bedtime = top5.index == "Bedtime Screen Time Minutes"
+
+        fig_top = go.Figure(go.Bar(
+            x=top5.values,
+            y=top5.index,
+            orientation="h",
+            marker_color=["#4477AA" if b else "#CBD5E1" for b in is_bedtime],
+            text=[f"{v:+.2f}" for v in top5.values],
+            textposition="outside",
+            cliponaxis=False,
+            hovertemplate="%{y}<br>%{x:.3f}<extra></extra>"
+        ))
+        fig_top.add_vline(x=0, line_color="#94A3B8", line_width=1)
+        span = float(top5.abs().max()) * 1.9   # room for labels on both sides
+        fig_top.update_xaxes(range=[-span, span], title=axis_title)
+        fig_top.update_layout(
+            **{k: v for k, v in CHART_LAYOUT.items() if k != "margin"},
+            margin=dict(l=10, r=20, t=60, b=40),
+            height=330,
+            title=dict(text=title, font_size=14)
+        )
+        with col:
+            st.plotly_chart(fig_top, width="stretch", theme=None)
+
+    st.caption(
+        "Bars show each predictor's Lasso coefficient; bedtime screen time is "
+        "in blue. Numeric predictors are standardized, so coefficients are "
+        "per one standard deviation. **Model 1:** negative means less sleep. "
+        "**Model 2:** positive means more likely to sleep under 6.5 hours. "
+        "**Model 3:** negative means less likely to have the best sleep "
+        "quality."
+    )
+
+    # Cluster gap chart, centered below
+    _, rank_right, _ = st.columns([1, 3, 1])
+
+    with rank_right:
+
+        means = pd.DataFrame({
+            "cluster": [f"Cluster {c}" for c in [1, 2]],
+            "bedtime": [profile_c.loc["bedtime_screen_time_minutes", c] for c in [1, 2]],
+            "sleep": [hc_c["outcome_means"].loc[c, "sleep_hours_per_night"] for c in [1, 2]],
+        })
+
+        from plotly.subplots import make_subplots
+        fig_gap = make_subplots(
+            rows=1, cols=2,
+            subplot_titles=("Bedtime Screen Time (min)", "Sleep per Night (hrs)")
+        )
+        colors = [CLUSTER_COLORS[1], CLUSTER_COLORS[2]]
+        fig_gap.add_trace(go.Bar(
+            x=means["cluster"], y=means["bedtime"], marker_color=colors,
+            text=means["bedtime"].map("{:.0f}".format), textposition="outside",
+            showlegend=False
+        ), row=1, col=1)
+        fig_gap.add_trace(go.Bar(
+            x=means["cluster"], y=means["sleep"], marker_color=colors,
+            text=means["sleep"].map("{:.2f}".format), textposition="outside",
+            showlegend=False
+        ), row=1, col=2)
+        fig_gap.update_yaxes(range=[0, means["bedtime"].max() * 1.2], row=1, col=1)
+        fig_gap.update_yaxes(range=[6.5, 7.75], row=1, col=2)
+        fig_gap.update_layout(
+            **CHART_LAYOUT,
+            height=380,
+            title="Model 5: More Screen Time, Less Sleep"
+        )
+        st.plotly_chart(fig_gap, width="stretch", theme=None)
+        st.caption(
+            "Cluster 2 has heavier bedtime phone use. Sleep was not used to "
+            "build the clusters. The sleep axis starts at 6.5 hours so the "
+            "gap is visible."
+        )

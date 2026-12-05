@@ -50,7 +50,7 @@ def highlight_missing(row):
 # ==================================================
 
 st.set_page_config(
-    page_title="DS 6021 Final Project: Screen Time and Sleep (UVA Data Science M.S.)",
+    page_title="DS 6021: Screen Time and Sleep (UVA Data Science M.S.)",
     page_icon=str(Path(__file__).resolve().parent / "assets" / "moon_no_stars.png"),
     layout="wide"
 )

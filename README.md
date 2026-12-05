@@ -42,7 +42,7 @@ This folder contains all the information pertinent to running the dashboard. To 
 
 The dashboard is also reachable this link: https://ae-phillips.github.io/6021-Final-Project/. This is the same link that is in the about section of this repository.
 
-### 📁[`docs](./docs)
+### 📁[`docs`](./docs)
 This folder contains information that creates the github.io page for our dashboard. The way the dashboard is set up makes it so that it must live in its own file outside of the other dashboard contents.
 
 

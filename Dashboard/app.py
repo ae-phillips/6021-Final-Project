@@ -876,12 +876,9 @@ with tab1:
     o1.metric(
         "Observations",
         f"{len(df):,} → {n_obs_clean:,}",
-        delta="observations after data preprocessing",
-        delta_color="off",
-        delta_arrow="off",
         help=(
-            f"{len(df) - n_obs_clean} observations were dropped due to "
-            "missing `sleep_quality_score`"
+            f"{len(df) - n_obs_clean} observations were dropped during "
+            "preprocessing due to missing `sleep_quality_score`"
         ),
         border=True
     )

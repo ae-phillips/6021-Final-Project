@@ -2545,8 +2545,8 @@ with tab7:
     st.markdown(
         "Most of our models did not perform very well when looking at the "
         "test metrics of adjusted R2, RMSE, accuracy, log loss, and macro F1 "
-        "due to an inability to consistently predict well beyond the most "
-        "common sleep hours and sleep quality score."
+        "due to an inability to consistently predict beyond the most "
+        "common sleep hours and sleep quality scores."
     )
 
     # Each classifier's test results next to always guessing the most

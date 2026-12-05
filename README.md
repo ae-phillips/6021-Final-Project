@@ -23,7 +23,7 @@ Expansive EDA on the Kaggle data titled ["Sleep & Doomscrolling Habits Dataset"]
 ### 📁[`04_Clustering`](./04_Clustering)
 [`hierarchical_clustering_no_sleep_vars.ipynb`](04_Clustering/hierarchical_clustering_no_sleep_vars.ipynb)
 
-[`knn_no_sleep_vars.ipynb`](04_Clustering/knn_no_sleep_vars.ipynb)
+[`knn_no_sleep_vars.ipynb`](04_Clustering/knn_no_sleep_vars.ipynb) performs k
 
 
 ### 📁[`05_Deliverables_and_Rubric`](./05_Deliverables_and_Rubric)

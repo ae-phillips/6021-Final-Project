@@ -219,3 +219,7 @@ __marimo__/
 
 # macOS Finder metadata
 .DS_Store
+
+# Local-only clustering notebooks (keep the *_no_sleep_vars versions tracked)
+04_Clustering/knn.ipynb
+04_Clustering/hierarchical_clustering.ipynb

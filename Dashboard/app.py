@@ -2,6 +2,7 @@
 ### steps to run dashboard: pip install -r Dashboard/requirements.txt (once)
 ### python -m streamlit run Dashboard\app.py
 
+import base64
 import pickle
 from pathlib import Path
 
@@ -95,7 +96,16 @@ title_col, logo_col = st.columns([6, 1], vertical_alignment="center")
 
 with title_col:
 
-    st.title("🌙 Screen Time & Sleep")
+    # Moon image inline with the title text (embedded so it always loads)
+    moon_b64 = base64.b64encode(
+        (Path(__file__).resolve().parent / "assets" / "moon.png").read_bytes()
+    ).decode()
+    st.markdown(
+        f'# <img src="data:image/png;base64,{moon_b64}" alt="" '
+        'style="height: 0.95em; vertical-align: -0.12em; margin-right: 0.2em;">'
+        "Screen Time & Sleep",
+        unsafe_allow_html=True
+    )
 
     st.write(
         "Can we predict how well you'll sleep? Exploring relationships "
@@ -889,8 +899,8 @@ with tab1:
         help=(
             "Missing numeric values (caffeine and exercise) were imputed "
             "with each variable's median before modeling. Missing categories "
-            "were labeled \"Unknown,\" and the 40 rows missing sleep quality "
-            "score were dropped."
+            "were labeled \"Unknown,\" and the 40 rows missing "
+            "`sleep_quality_score` were dropped."
         ),
         border=True
     )

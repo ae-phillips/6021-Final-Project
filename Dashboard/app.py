@@ -1,3 +1,6 @@
+### CLAUDE CODE WROTE ESSENTIALLY ALL OF THIS CODE! We originally started exploring streamlit more manually,
+### but after Prince's lecture on using Claude for dashboards, we let Claude take over to see its capabilities
+
 ## NOTE: TO RUN DASHBOARD IN BROWSER, ACTIVATE IT FROM THE TERMINAL (DON'T RUN WITH PYTHON ARROW)
 ### steps to run dashboard: pip install -r Dashboard/requirements.txt (once)
 ### python -m streamlit run Dashboard\app.py

@@ -1,3 +1,5 @@
+### CLAUDE CODE WROTE ALL OF THIS CODE
+
 """Model code for the dashboard.
 
 Each function reproduces the final model from one of the project

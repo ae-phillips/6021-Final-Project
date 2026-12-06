@@ -34,7 +34,7 @@ Expansive EDA on the Kaggle data titled ["Sleep & Doomscrolling Habits Dataset"]
 This folder will also contain the PowerPoint presentation.
 
 ### 📁[`Dashboard`](./Dashboard) 
-This folder contains all the information pertinent to running the dashboard. To run the dashboard from your terminal, have this folder open and type the below commands. Please note that you only need to run the pip install once and then all you should need to do in the future is run the python statement. 
+This folder contains all the information pertinent to running the dashboard. To run the dashboard from your terminal, have this folder open and type the below commands. Please note that you only need to run the pip install once.
 
     pip install -r Dashboard/requirements.txt
     

@@ -36,11 +36,11 @@ This folder will also contain the PowerPoint presentation.
 ### 📁[`Dashboard`](./Dashboard) 
 This folder contains all the information pertinent to running the dashboard. The dashboard was created with Streamlit and is hosted on Streamlit Community Cloud, with a version embedded using Github Pages.
 
-[`app.py`](Dashboard/app.py): This is the file Streamlit runs. It builds everything you see: the tabs, text, cards, charts, and tooltips. It also loads the data and the model results and turns them into visuals. It doesn't train any models itself; it gets the results from the other two files.
+[`app.py`](Dashboard/app.py): This is the file that Streamlit runs. It builds the tabs, text, cards, charts, and tooltips. It also loads the data and the model results and turns them into visuals. It doesn't train any models itself; it gets the results from the other two files.
 
 [`models.py`](Dashboard/models.py): This file contains the code for every model: linear regression, the two logistic regressions, KNN, and hierarchical clustering. Each one is a copy of a group member's notebook, with the same variables, settings, and random seeds. It does the math and hands back plain results (numbers and tables) for app.py to display. When a teammate changes a notebook, this is the file that gets updated to match.
 
-[`precompute.py`](Dashboard/precompute.py): This runs all the models in models.py once, which takes about 4 minutes, and saves the results to model_results.pkl. The live app loads that file instead of training the models itself, which keeps it fast and within Streamlit Cloud's memory limit. The file also records which version of models.py and the data it came from. If they don't match, the app ignores the file and trains the models itself as a backup. This must be rerun, and the app rebooted, if models.py changes.
+[`precompute.py`](Dashboard/precompute.py): This runs all the models in models.py once, which takes about 4 minutes, and saves the results to model_results.pkl. The live app loads that file instead of training the models itself, which keeps it fast and within Streamlit Cloud's memory limit. This must be rerun, and the app rebooted, if models.py changes.
 
 The dashboard is also reachable this link: https://ae-phillips.github.io/6021-Final-Project/. This is the same link that is in the "About" section of this repository.
 

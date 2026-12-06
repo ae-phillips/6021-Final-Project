@@ -21,7 +21,7 @@ Expansive EDA on the Kaggle data titled ["Sleep & Doomscrolling Habits Dataset"]
 [`Sleep_LR_V1_lasso.ipynb`](03_Lasso_Regularization/Sleep_LR_V1_lasso.ipynb) builds on [`Sleep_LR_V1.ipynb`](02_Models_No_Regularization/Sleep_LR_V1.ipynb) from folder two by performing lasso on the linear regression to predict continuous sleep hours. The lasso is done with an alpha of 0.02 which is chosen using five-fold cross-validation. This causes the linear regression to go from having 41 predictors to 8. The test adjusted R-squared rises from 0.14 to 0.19 with lasso and the test RMSE drops by 0.06 with lasso. We are still not satisfied with this linear regression due to predictions continuing to fall between 6.5 and 8 hours of sleep. Bedtime screen time minutes is the most dominant predictor in the regularized linear regression with a coefficient of -0.29. The next most dominant predictor only has a coefficient of -0.07.
 
 ### 📁[`04_Clustering`](./04_Clustering)
-[`hierarchical_clustering_no_sleep_vars.ipynb`](04_Clustering/hierarchical_clustering_no_sleep_vars.ipynb)
+[`hierarchical_clustering_no_sleep_vars.ipynb`](04_Clustering/hierarchical_clustering_no_sleep_vars.ipynb) performs hierarchical clustering with all possible outcomes of interest dropped. The number of groups that the data is split into (K) is determined by the value of K with the highest average silhouette score. K = 2 is thus chosen with a silhouette score of 0.06. This split results in two distinct groups in terms of average bedtime screen time minutes and average doomscroller status. We found that the group with a higher average bedtime screen time and a higher average doomscroller status tends to sleep 11 minutes less on average and have a 0.15 lower sleep quality score on average.
 
 [`knn_no_sleep_vars.ipynb`](04_Clustering/knn_no_sleep_vars.ipynb) performs k-nearest neighbors to predict binned sleep quality score. The chosen value of nine neighbors is determined using five-fold cross-validation accuracy. There is only one instance where this model predicts a bin that is not "Best" and it does not predict the correct bin in this instance. The accuracy for this model is consistent with the baseline of always predicting the bin "Best" because that is essentially what this model did. Thus, we do not gain further insight from this model.
 
@@ -29,7 +29,9 @@ Expansive EDA on the Kaggle data titled ["Sleep & Doomscrolling Habits Dataset"]
 ### 📁[`05_Deliverables_and_Rubric`](./05_Deliverables_and_Rubric)
 [`DS_6021_Final_Project_Rubric.pdf`](05_Deliverables_and_Rubric/DS_6021_Final_Project_Rubric.pdf) contains the rubric for our final presentation and dashboard.
 
-This folder will also contain the PowerPoint presentation we deliver to the class and the AI statement required by the rubric. 
+[`AI_use_statement.pdf`](05_Deliverables_and_Rubric/AI_use_statement.pdf) details our choices regarding how and when we used AI.
+
+This folder will also contain the PowerPoint presentation.
 
 ### 📁[`Dashboard`](./Dashboard) 
 This folder contains all the information pertinent to running the dashboard. To run the dashboard from your terminal, have the top-level project folder open and type the below commands. Please note that you only need to run the pip install once and then all you should need to do in the future is run the python statement. 

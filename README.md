@@ -47,7 +47,7 @@ This folder contains information that creates the github.io page for our dashboa
 
 
 ### [`.gitignore`](.gitignore)
-This is a standard .gitignore file that we have not edited.
+This is a standard .gitignore file that we edited to ensure that personal computer or forked repository files are not pushed to the shared repository.
 
 
 

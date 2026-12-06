@@ -9,7 +9,7 @@
 Expansive EDA on the Kaggle data titled ["Sleep & Doomscrolling Habits Dataset"](https://www.kaggle.com/datasets/harpartapsingh13/sleep-and-doomscrolling-habits-dataset/data). This is a fully synthetic dataset since health data is very protected.
 
 ### 📁[`02_Models_No_Regularization`](./02_Models_No_Regularization)
-[`Sleep_LR_V1.ipynb`](02_Models_No_Regularization/Sleep_LR_V1.ipynb) provides initial data cleaning and implementation of a linear regression using all variables that are not sleep descriptors as predictors for sleep hours per night. This selection of variables is reflected throughout all models in this repository in order to attribute effects to habits and personal descriptors. Overall, the linear model predicted most sleep hours to be between 6.5 to 8 when actual sleep hours were mostly between 6 and 9.5. This is strange and indicates to us that binning the sleep hours/lasso regularization may be helpful. Bedtime screen time minutes was by far the highest magnitude coefficient in this model with a value of -0.28 whereas the next closest magnitude coefficient is -0.16. 
+[`Sleep_LR_V1.ipynb`](02_Models_No_Regularization/Sleep_LR_V1.ipynb) provides initial data cleaning and implementation of a linear regression using all variables that are not sleep descriptors as predictors for sleep hours per night. This selection of variables is reflected throughout all models in this repository in order to attribute effects to habits and demographics. Overall, the linear model predicted most sleep hours to be between 6.5 to 8 when actual sleep hours were mostly between 6 and 9.5. This is strange and indicates to us that binning the sleep hours/lasso regularization may be helpful. Bedtime screen time minutes was by far the highest magnitude coefficient in this model with a value of -0.28 whereas the next closest magnitude coefficient is -0.16. 
 
 [`Sleep_MNR_V1.ipynb`](02_Models_No_Regularization/Sleep_MNR_V1.ipynb) implements both one vs. rest and multinomial regression to predict sleep quality score. The issue here is that the data is heavily skewed towards higher sleep qualities. Thus, we bin the lower sleep quality scores together to get bins of: poor (2-3), good(4), and best(5). The final model selected was multinomial over one vs. rest due to a 0.0011 difference in validation log loss between these models. Both models perform better than the baseline of choosing everyone to have the most common sleep quality score of "Best" in terms of validation log loss and macro F1. Ultimately, the multinomial regression test macro F1 is 0.33 and the test log loss is 0.44. This means the model had a difficult time predicting the more rare sleep quality scores.
 
@@ -23,13 +23,13 @@ Expansive EDA on the Kaggle data titled ["Sleep & Doomscrolling Habits Dataset"]
 ### 📁[`04_Clustering`](./04_Clustering)
 [`hierarchical_clustering_no_sleep_vars.ipynb`](04_Clustering/hierarchical_clustering_no_sleep_vars.ipynb)
 
-[`knn_no_sleep_vars.ipynb`](04_Clustering/knn_no_sleep_vars.ipynb) performs k
+[`knn_no_sleep_vars.ipynb`](04_Clustering/knn_no_sleep_vars.ipynb) performs k-nearest neighbors to predict binned sleep quality score. The chosen value of nine neighbors is determined using five-fold cross-validation accuracy. There is only one instance where this model predicts a bin that is not "Best" and it does not predict the correct bin in this instance. The accuracy for this model is consistent with the baseline of always predicting the bin "Best" because that is essentially what this model did. Thus, we do not gain further insight from this model.
 
 
 ### 📁[`05_Deliverables_and_Rubric`](./05_Deliverables_and_Rubric)
 [`DS_6021_Final_Project_Rubric.pdf`](05_Deliverables_and_Rubric/DS_6021_Final_Project_Rubric.pdf) contains the rubric for our final presentation and dashboard.
 
-This folder will also contain the PowerPoint presentation we deliver to the class and the Claude statement required by the rubric. 
+This folder will also contain the PowerPoint presentation we deliver to the class and the AI statement required by the rubric. 
 
 ### 📁[`Dashboard`](./Dashboard) 
 This folder contains all the information pertinent to running the dashboard. To run the dashboard from your terminal, have the top-level project folder open and type the below commands. Please note that you only need to run the pip install once and then all you should need to do in the future is run the python statement. 
@@ -41,7 +41,7 @@ This folder contains all the information pertinent to running the dashboard. To 
 The dashboard is also reachable this link: https://ae-phillips.github.io/6021-Final-Project/. This is the same link that is in the about section of this repository.
 
 ### 📁[`docs`](./docs)
-This folder contains information that creates the github.io page for our dashboard. The way the dashboard is set up makes it so that it must live in its own file outside of the other dashboard contents.
+This folder contains information that creates the github.io page for our dashboard. The way the dashboard is set up makes it so that this folder must live on its own.
 
 
 ### [`.gitignore`](.gitignore)

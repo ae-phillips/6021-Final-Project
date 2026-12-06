@@ -1,7 +1,7 @@
 # Machine Learning I Final Project💤📱
 ## By: Jacob Ellis, Maddie Smith, Jack Brennan, Anna Phillips, and Hannah Dykens
 ### Is phone usage/doom scrolling a significant predictor in the hours of sleep or quality of sleep someone will get?
-  While doom scrolling was only noticeably present in the hierarchical clustering model and one of the bins of the multinomial lasso model, bedtime screen time minutes was a recurring predictor across many models.
+  While doom scrolling was only noticeably present in the hierarchical clustering model and one of the bins of the multinomial lasso model, bedtime screen time minutes is a key predictor/component in many of the below models.
 
 
 

@@ -2886,7 +2886,7 @@ with tab7:
             showlegend=False
         ), row=1, col=2)
         fig_gap.update_yaxes(range=[0, means["bedtime"].max() * 1.2], row=1, col=1)
-        fig_gap.update_yaxes(range=[6.5, 7.75], row=1, col=2)
+        fig_gap.update_yaxes(range=[0, means["sleep"].max() * 1.2], row=1, col=2)
         fig_gap.update_layout(
             **CHART_LAYOUT,
             height=380,
@@ -2895,6 +2895,5 @@ with tab7:
         st.plotly_chart(fig_gap, width="stretch", theme=None)
         st.caption(
             "Cluster 2 has heavier bedtime phone use. Sleep was not used to "
-            "build the clusters. The sleep axis starts at 6.5 hours so the "
-            "gap is visible."
+            "build the clusters."
         )
